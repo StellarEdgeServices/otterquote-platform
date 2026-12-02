@@ -252,6 +252,12 @@ ALLOWLIST = [
         "React twin of the contractor-settings.html disclaimer above -- same reason.",
     ),
     (
+        "about.html",
+        "check each contractor's license, insurance and reviews yourself",
+        "gh-3380 / D-412 wording on the author page: it tells the homeowner to check credentials themselves "
+        "and makes no claim that Otter Quotes screened or verified any contractor. Generic consumer advice.",
+    ),
+    (
         "contractor-profile.html",
         "Licensed, insured, and dedicated to the highest standards in workmanship",
         "The contractor's own editable 'why choose us' self-description and its "

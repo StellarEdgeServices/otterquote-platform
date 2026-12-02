@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BY = `By <a href="/about.html" style="color:inherit;text-decoration:underline">Dustin Stohler</a> and <a href="/about.html#sloane" style="color:inherit;text-decoration:underline">Sloane</a>, Otter Quotes' AI marketing executive`;
+const BY = `By <a href="/about.html" rel="author" style="color:inherit;text-decoration:underline">Dustin Stohler</a> and <a href="/about.html#sloane" style="color:inherit;text-decoration:underline">Sloane</a>, Otter Quotes' AI marketing executive`;
 const PERSON = '"author": {"@type": "Person", "name": "Dustin Stohler", "url": "https://otterquote.com/about.html", "sameAs": ["https://www.linkedin.com/in/dustinstohler/"]}';
 const NEW32 = [
   'after-adjuster-estimate-next-steps',
