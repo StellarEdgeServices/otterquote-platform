@@ -121,7 +121,8 @@
         "guides/how-long-does-roof-replacement-take",
         "guides/roof-replacement-in-cold-weather",
         "news/roof-buying-season",
-        "news/realtors-buy-a-roof-in-winter"
+        "news/realtors-buy-a-roof-in-winter",
+        "news/agents-get-ahead-of-roof-non-renewals"
       ]
     }
   ],
@@ -661,7 +662,7 @@
       "/guides/how-long-does-roof-replacement-take.html",
       "/guides/class-4-impact-resistant-shingles.html",
       "/guides/contractor-offers-to-waive-deductible.html",
-      "/blog/rcv-vs-acv-roof-insurance.html",
+      "/news/agents-get-ahead-of-roof-non-renewals.html",
       "/guides/roof-replacement-in-cold-weather.html"
     ],
     "blog/the-roadmap-to-eliminating-contractors": [
@@ -677,6 +678,13 @@
       "/blog/why-roofers-quote-different-prices.html",
       "/guides/roofers-backed-up-after-storm.html",
       "/news/roof-buying-season.html"
+    ],
+    "news/agents-get-ahead-of-roof-non-renewals": [
+      "/news/roof-buying-season.html",
+      "/news/realtors-buy-a-roof-in-winter.html",
+      "/guides/roof-replacement-in-cold-weather.html",
+      "/guides/how-long-does-roof-replacement-take.html",
+      "/guides/roofers-backed-up-after-storm.html"
     ]
   }
 }
