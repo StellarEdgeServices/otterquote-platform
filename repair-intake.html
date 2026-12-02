@@ -634,6 +634,33 @@
             }
         }
 
+        /* gh-3944: Submit helper line + inline upload error (error styling mirrors dashboard.html .error-message) */
+        .submit-hint {
+            margin: 0.75rem 0 0;
+            font-size: 0.9rem;
+            color: var(--text-light);
+        }
+
+        .submit-hint:empty {
+            display: none;
+        }
+
+        .submit-error {
+            display: none;
+            align-items: center;
+            gap: 0.75rem;
+            margin-top: 1rem;
+            padding: 1rem 1.5rem;
+            background: #FEF2F2;
+            color: #991B1B;
+            border-left: 4px solid #DC2626;
+            border-radius: 8px;
+        }
+
+        .submit-error.active {
+            display: flex;
+        }
+
         /* Hidden Elements */
         .hidden {
             display: none;
@@ -682,7 +709,7 @@
                 <div class="emoji">📤</div>
                 <p><strong>Tap to take a photo or choose a file</strong></p>
                 <p style="font-size: 0.85rem; color: var(--text-light);">Images up to 10MB each</p>
-                <input type="file" class="file-input" accept="image/*" capture="environment" multiple>
+                <input type="file" class="file-input" accept="image/*" multiple>
             </div>
 
             <div id="photo-container-0">
@@ -761,7 +788,7 @@
                     <div class="upload-zone" id="upload-zone-tier2">
                         <div class="emoji">📸</div>
                         <p>Tap to take a photo or choose from gallery</p>
-                        <input type="file" class="file-input" accept="image/*" capture="environment" multiple>
+                        <input type="file" class="file-input" accept="image/*" multiple>
                     </div>
                     <div id="photos-tier2" class="photo-thumbnails"></div>
                     <div class="material-fields">
@@ -796,7 +823,7 @@
                     <div class="upload-zone" id="upload-zone-tier3">
                         <div class="emoji">📸</div>
                         <p>Upload photos now — we'll run AI analysis when available</p>
-                        <input type="file" class="file-input" accept="image/*" capture="environment" multiple>
+                        <input type="file" class="file-input" accept="image/*" multiple>
                     </div>
                     <div id="photos-tier3" class="photo-thumbnails"></div>
                     <button class="btn btn-primary" id="btn-tier3" data-action="ai-identification" disabled style="opacity:0.5;cursor:not-allowed;">
@@ -823,7 +850,7 @@
                     <div class="upload-zone" id="upload-zone-tier4">
                         <div class="emoji">📸</div>
                         <p>Tap to take a photo or choose from gallery</p>
-                        <input type="file" class="file-input" accept="image/*" capture="environment" multiple>
+                        <input type="file" class="file-input" accept="image/*" multiple>
                     </div>
                     <div id="photos-tier4" class="photo-thumbnails"></div>
                     <p style="margin-top: 1.5rem; margin-bottom: 1rem;">Option 2: Mail a sample</p>
@@ -868,9 +895,14 @@
                     <span class="value" id="summary-material-status">Not provided</span>
                 </div>
             </div>
-            <button class="btn btn-primary btn-submit" id="btn-submit" disabled>
+            <button class="btn btn-primary btn-submit" id="btn-submit" aria-describedby="submit-hint submit-error" disabled>
                 ✓ Submit for Contractor Review
             </button>
+            <p class="submit-hint" id="submit-hint" aria-live="polite"></p>
+            <div class="submit-error" id="submit-error" role="alert">
+                <span aria-hidden="true">⚠️</span>
+                <span id="submit-error-text"></span>
+            </div>
         </div>
     </main>
 
@@ -940,6 +972,7 @@
                 windows: { icon: '🪟', title: 'Describe Issue', description: 'Tell us what\'s happening' }
             },
             uploadedPhotos: {},
+            uploadedOk: new Set(),
             materialData: {
                 tier1: { files: [], brand: '', product: '', color: '' },
                 tier2: { files: [], brand: '', product: '', color: '' },
@@ -1241,6 +1274,26 @@
             // Update submit button
             const submitBtn = document.getElementById('btn-submit');
             submitBtn.disabled = !canSubmit;
+
+            // gh-3944: say what Submit still needs (functional wording only, built from the page's own labels)
+            const hintEl = document.getElementById('submit-hint');
+            if (hintEl) {
+                let hint = '';
+                if (!hasRepairType && photoCount === 0) hint = 'Choose a repair type and add at least one photo to continue.';
+                else if (!hasRepairType) hint = 'Choose a repair type to continue.';
+                else if (photoCount === 0) hint = 'Add at least one photo to continue.';
+                hintEl.textContent = hint;
+            }
+        }
+
+        // gh-3944: inline upload error. Sentence reused verbatim from dashboard.html (uploadFile catch, showError).
+        const UPLOAD_FAILED_MESSAGE = 'Upload failed. Please try again.';
+        function setSubmitError(message) {
+            const box = document.getElementById('submit-error');
+            const textEl = document.getElementById('submit-error-text');
+            if (!box || !textEl) return;
+            textEl.textContent = message || '';
+            box.classList.toggle('active', !!message);
         }
 
         function checkMaterialIdentification() {
@@ -1257,6 +1310,7 @@
             const btn = document.getElementById('btn-submit');
             btn.disabled = true;
             btn.textContent = 'Submitting...';
+            setSubmitError('');
 
             try {
                 // ── Get authenticated user ──────────────────────────────────
@@ -1314,13 +1368,33 @@
                     files.map(f => ({ tier, file: f }))
                 );
 
+                // gh-3944: a failed photo upload no longer falls through to status=submitted.
+                // Photos that already uploaded are remembered in state.uploadedOk so a retry sends only the rest.
+                let uploadFailures = 0;
                 for (const { tier, file } of allPhotos) {
+                    if (state.uploadedOk.has(file)) continue;
                     const ext = file.name.split('.').pop() || 'jpg';
                     const path = `${claimId}/repair-${tier}-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-                    const { error: uploadErr } = await sb.storage
-                        .from('claim-documents')
-                        .upload(path, file, { contentType: file.type, upsert: false });
-                    if (uploadErr) console.warn('Photo upload failed:', uploadErr.message);
+                    let uploadErr = null;
+                    try {
+                        ({ error: uploadErr } = await sb.storage
+                            .from('claim-documents')
+                            .upload(path, file, { contentType: file.type, upsert: false }));
+                    } catch (e) {
+                        uploadErr = e;
+                    }
+                    if (uploadErr) {
+                        uploadFailures++;
+                        console.warn('Photo upload failed:', uploadErr.message);
+                    } else {
+                        state.uploadedOk.add(file);
+                    }
+                }
+                if (uploadFailures > 0) {
+                    setSubmitError(UPLOAD_FAILED_MESSAGE);
+                    btn.disabled = false;
+                    btn.textContent = '✓ Submit for Contractor Review';
+                    return;
                 }
 
                 // ── Mark claim as submitted ─────────────────────────────────
