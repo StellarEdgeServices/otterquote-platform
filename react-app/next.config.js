@@ -37,6 +37,16 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   eslint: { ignoreDuringBuilds: true },
+  // HeyCatch channel short links. The app's own / has no analytics, so they go to the marketing home.
+  async redirects() {
+    return [
+      {
+        source: "/:l([a-z0-9])",
+        destination: "https://otterquote.com/?utm_source=heycatch&utm_campaign=:l",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
