@@ -42,7 +42,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HomeownerShell } from '../_shell/HomeownerShell';
 import { useAuthReady } from '@/hooks/use-auth-ready';
-import { MEASUREMENTS_COPY as M, CHARGE_STEP_COPY_PENDING_GH3865 as CHARGE_COPY, MEASUREMENT_REFUSAL_COPY } from './copy';
+import { MEASUREMENTS_COPY as M, CHARGE_STEP_COPY as CHARGE_COPY, MEASUREMENT_REFUSAL_COPY } from './copy';
 import { isAdjusterFormValid, paymentIntentIdFromClientSecret, type MeasurementsUser } from './utils';
 import {
   useHelpMeasurementsData,
@@ -401,7 +401,7 @@ function PathCard({
 
 /**
  * gh-3858: the measurement charge, mounted ONLY when the flag is ON (see PageBody). Every string it adds comes from
- * CHARGE_STEP_COPY_PENDING_GH3865 (placeholders until #3865 is approved). Order of operations is the money rule the form
+ * CHARGE_STEP_COPY (D-422 wording). Order of operations is the money rule the form
  * already enforces: create the PaymentIntent, the form confirms the card, and the order is recorded ONLY after Stripe reports
  * 'succeeded'. A failed order step parks the form in its retry state (it never charges twice).
  */
@@ -535,7 +535,12 @@ function ChargeStep({
       ) : (
         <>
           <h3 className="hm-section-title">{CHARGE_COPY.heading}</h3>
-          <p className="hm-section-intro">{CHARGE_COPY.body}</p>
+          <p className="hm-section-intro">
+            {CHARGE_COPY.body}{' '}
+            <a href={CHARGE_COPY.termsHref} target="_blank" rel="noopener noreferrer">
+              {CHARGE_COPY.termsLinkText}
+            </a>
+          </p>
           {stage === 'resuming' && (
             <p className="hm-payform-lead" role="status" data-testid="charge-resuming">
               <span className="hm-spinner" aria-hidden="true" /> {M.payOrderingButton}
@@ -574,13 +579,11 @@ function ChargeStep({
 
 /**
  * gh-3859: the confirmation state after a successful payment. Reached only from ChargeStep (flag ON) once the order is recorded.
- * Its strings are CHARGE_STEP_COPY_PENDING_GH3865 placeholders, pinned by __tests__/copy.test.ts; the approved wording
- * (#3865) replaces the values there, and nothing is written here.
+ * Its strings are CHARGE_STEP_COPY (decided wording, D-422), pinned by __tests__/copy.test.ts; nothing is written here.
  */
 function ChargeConfirmation() {
   return (
     <div className="hm-success-state" role="status" data-testid="charge-confirmation">
-      <h2>{CHARGE_COPY.confirmationHeading}</h2>
       <p>{CHARGE_COPY.confirmationBody}</p>
     </div>
   );

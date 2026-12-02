@@ -16,7 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import path from 'path';
-import { MEASUREMENTS_COPY, MEASUREMENT_REFUSAL_COPY, CHARGE_STEP_COPY_PENDING_GH3865 } from '../copy';
+import { MEASUREMENTS_COPY, MEASUREMENT_REFUSAL_COPY, CHARGE_STEP_COPY } from '../copy';
 
 // ── Verbatim source strings — help-measurements.html (entities decoded; em-dash = U+2014) ──
 const STATIC = {
@@ -38,7 +38,6 @@ const STATIC = {
   hoverCardFeatures: [
     'Precise, professional-grade measurements',
     'Nothing for you to photograph or upload',
-    'Ready in 24-48 hours',
     'Cost rebated when you complete a job on the platform',
   ],
   // Adjuster card (588-599)
@@ -63,30 +62,28 @@ const STATIC = {
     "How the $22.63 works: You pay $22.63 now for an aerial roof measurement report. When your project is completed with an Otter Quotes contractor, the full $22.63 is rebated to your original payment method. Either way, the report stays with you.",
   hoverStep1Title: 'Purchase Your Report',
   hoverStep1Text:
-    'Pay the $22.63 fee securely through Stripe. This covers your Aerial Roof Report.',
+    'Pay the $22.63 fee securely. This covers your Aerial Roof Report.',
   hoverStep2Title: 'We Order It',
   hoverStep2Text:
     "We place the order with our measurement service using your property address. Nothing is required from you at this step.",
   hoverStep3Title: 'Receive Your Report',
   hoverStep3Text:
-    "Our measurement service creates a detailed measurement report (usually 24-48 hours). We'll save it in your account — you'll get a notification when it's ready.",
+    "Our measurement service creates a detailed measurement report. We'll save it in your account — you'll get a notification when it's ready.",
   hoverWhatYouNeed:
     "What you'll need: Nothing. Your property address is already on file — that is all the report is built from.",
   hoverPurchaseButton: 'Purchase Aerial Roof Report — $22.63',
   chooseDifferentButton: '← Choose Different Option',
-  // Stripe form (649-659)
+  // Card form (649-659)
   hoverCardFormLead: '💳 Enter your card details to complete the $22.63 purchase:',
   hoverPayButton: 'Pay $22.63 Securely',
   hoverCancelButton: 'Cancel',
-  stripeSecurityLine:
-    '🔒 Payment secured by Stripe. Your card info is never stored on our servers.',
   // Hover success (663-676)
   hoverSuccessIcon: '📐',
   hoverSuccessTitle: 'Measurement Report Ordered',
   hoverSuccessText:
     'Your aerial roof measurement report is on its way. There is nothing else for you to do.',
   hoverSuccessNextSteps:
-    'Next steps: None — we take it from here. The report is usually ready in 24-48 hours.',
+    'Next steps: None — we take it from here.',
   returnToDashboardButton: 'Return to Dashboard',
   // Adjuster flow (683-725)
   adjusterSectionTitle: 'Request Measurements from Your Adjuster',
@@ -161,11 +158,8 @@ describe('MEASUREMENTS_COPY — D-291 financial terms (highest-value locks)', ()
     expect(MEASUREMENTS_COPY.rebateCallout).toContain('the report stays with you');
   });
 
-  it('locks the Stripe security line exactly', () => {
-    expect(MEASUREMENTS_COPY.stripeSecurityLine).toBe(STATIC.stripeSecurityLine);
-    expect(MEASUREMENTS_COPY.stripeSecurityLine).toBe(
-      '🔒 Payment secured by Stripe. Your card info is never stored on our servers.',
-    );
+  it('gh-3862: the Stripe security line is gone from the card-step copy (D-415 allows the processor name only under the pricing CTA and on the homepage)', () => {
+    expect(Object.keys(MEASUREMENTS_COPY)).not.toContain('stripeSecurityLine');
   });
 
   it('uses a real em-dash (U+2014), not a hyphen, in the price button', () => {
@@ -316,26 +310,34 @@ describe('MEASUREMENTS_COPY — operational status & button labels', () => {
   });
 });
 
-// ── gh-3858 / gh-3859: the charge-step + confirmation strings (placeholders until #3865 is approved) ──
-// Hand-typed here, NOT imported from copy.ts, so an alteration of copy.ts trips this lock. When Dustin approves the wording,
-// the approved strings replace BOTH the values in copy.ts and the literals below in the same change (which carries LEGAL-READ
-// and R-177); until then this pins the placeholders, and none of them is wording.
+// ── gh-3858 / gh-3859 / gh-3862: the charge-step + confirmation strings (D-422, decided wording) ──
+// Hand-typed here, NOT imported from copy.ts, so an alteration of copy.ts trips this lock. Source: the body of #3865 ("Wording 3:
+// Reassurance-first"), Dustin 2026-11-22 "wording 3 · A 2 · B 1 · C 1 · D 1". The link text and href are the legal reader's proposal
+// ("See the terms" -> the Section 8.5 anchor), not decided wording.
 const CHARGE_STEP_PINNED = {
-  heading: '[PENDING #3865: heading]',
-  body: '[PENDING #3865: body]',
-  startButton: '[PENDING #3865: start button]',
-  confirmationHeading: '[PENDING #3865: confirmation heading]',
-  confirmationBody: '[PENDING #3865: confirmation]',
+  heading: 'Last step: pay for your measurement report',
+  body:
+    'You pay $22.63 for an aerial roof measurement report, and it is yours to keep. Your $22.63 is refunded in full if you complete your project with an Otter Quotes contractor, and if we cannot deliver the report you are refunded in full. After you pay, we get your report, generate your scope of work and send it to multiple contractors.',
+  termsLinkText: 'See the terms',
+  termsHref: 'https://otterquote.com/terms.html#section-8-5',
+  startButton: 'Pay $22.63 for my report',
+  confirmationBody: 'Payment received. We will get your report and send your scope of work to multiple contractors.',
 } as const;
 
-describe('CHARGE_STEP_COPY_PENDING_GH3865 — charge step and confirmation state (gh-3858 / gh-3859)', () => {
+describe('CHARGE_STEP_COPY — charge step and confirmation state (gh-3858 / gh-3859 / gh-3862, D-422)', () => {
   it('pins every string byte-for-byte; altering any value fails this lock', () => {
-    expect({ ...CHARGE_STEP_COPY_PENDING_GH3865 }).toEqual(CHARGE_STEP_PINNED);
+    expect({ ...CHARGE_STEP_COPY }).toEqual(CHARGE_STEP_PINNED);
   });
 
-  it('has the confirmation strings the page renders after a successful payment', () => {
-    expect(CHARGE_STEP_COPY_PENDING_GH3865.confirmationHeading).toBe(CHARGE_STEP_PINNED.confirmationHeading);
-    expect(CHARGE_STEP_COPY_PENDING_GH3865.confirmationBody).toBe(CHARGE_STEP_PINNED.confirmationBody);
+  it('has the confirmation sentence the page renders after a successful payment, and no invented confirmation heading', () => {
+    expect(CHARGE_STEP_COPY.confirmationBody).toBe(CHARGE_STEP_PINNED.confirmationBody);
+    expect(Object.keys(CHARGE_STEP_COPY)).not.toContain('confirmationHeading');
+  });
+
+  it('the charge step and the card-step copy carry no turnaround and no payment-processor name (legal read, D-415, Q7)', () => {
+    const text = JSON.stringify([CHARGE_STEP_COPY, MEASUREMENTS_COPY]);
+    expect(text).not.toMatch(/24-48/);
+    expect(text).not.toMatch(/Stripe/);
   });
 });
 

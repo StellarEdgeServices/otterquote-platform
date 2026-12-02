@@ -7,7 +7,8 @@
  * VERBATIM-LOCKED. Every user-facing string below is ported BYTE-FOR-BYTE (rendered text
  * content) from help-measurements.html and asserted by ./__tests__/copy.test.ts — any reword
  * trips the lock. These include the D-291 financial terms ($22.63 price line + rebate callout,
- * repricing D-205's now-superseded $150) and the Stripe security line, which must be exact.
+ * repricing D-205's now-superseded $150), which must be exact. gh-3862: the payment-processor security line and every turnaround
+ * claim were removed from this file (legal read: D-415 allows the processor name only under the pricing CTA and on the homepage; no turnaround, Q7).
  *
  * Faithful-port notes (same idiom as the H5 color-selection copy.ts):
  *   • HTML entities are decoded to their rendered glyph because React renders text nodes,
@@ -37,20 +38,26 @@
  */
 
 /**
- * gh-3858 (P23): PLACEHOLDER strings for the charge step that NEXT_PUBLIC_MEASUREMENT_CHARGE_ENABLED turns on.
+ * gh-3858 / gh-3859 / gh-3862 (P23): the charge step and confirmation strings that NEXT_PUBLIC_MEASUREMENT_CHARGE_ENABLED turns on.
  *
- * NOT WORDING. The charge-step words are an open question to Dustin (#3865) and nobody has approved any. Every value here is an
- * obvious marker that must never ship. The approved strings REPLACE these values (same keys) in a later change that carries
- * LEGAL-READ and R-177. These render ONLY with the flag ON; with the flag OFF none of them may reach the page
- * (pinned by __tests__/charge-flag.test.tsx).
+ * DECIDED WORDING (D-422, Dustin 2026-11-22: "wording 3 · A 2 · B 1 · C 1 · D 1"), copied byte-for-byte from the body of #3865
+ * ("Wording 3: Reassurance-first"). Nothing else on the charge step is written here: no turnaround, no payment-processor name.
+ * `body` is the decided body up to the Terms link; page.tsx renders `termsLinkText` as the link straight after it, to `termsHref`
+ * (the id on the Section 8.5 heading in terms.html). The link text and the anchor are NOT decided wording; they are the legal reader's
+ * proposal ("See the terms" to the Section 8.5 anchor) and are flagged on the PR.
+ * These render ONLY with the flag ON; with the flag OFF none of them may reach the page (pinned by __tests__/charge-flag.test.tsx).
  */
-export const CHARGE_STEP_COPY_PENDING_GH3865 = {
-  heading: '[PENDING #3865: heading]',
-  body: '[PENDING #3865: body]',
-  startButton: '[PENDING #3865: start button]',
-  // gh-3859: the confirmation state shown after a successful payment (page.tsx ChargeConfirmation).
-  confirmationHeading: '[PENDING #3865: confirmation heading]',
-  confirmationBody: '[PENDING #3865: confirmation]',
+export const CHARGE_STEP_COPY = {
+  heading: 'Last step: pay for your measurement report',
+  body:
+    'You pay $22.63 for an aerial roof measurement report, and it is yours to keep. Your $22.63 is refunded in full if you complete your project with an Otter Quotes contractor, and if we cannot deliver the report you are refunded in full. After you pay, we get your report, generate your scope of work and send it to multiple contractors.',
+  termsLinkText: 'See the terms',
+  termsHref: 'https://otterquote.com/terms.html#section-8-5',
+  startButton: 'Pay $22.63 for my report',
+  // gh-3859: the confirmation state shown after a successful payment (page.tsx ChargeConfirmation). #3865 decided a confirmation
+  // sentence and no confirmation heading, so the state renders the sentence alone.
+  confirmationBody:
+    'Payment received. We will get your report and send your scope of work to multiple contractors.',
 } as const;
 
 /**
@@ -92,7 +99,6 @@ export const MEASUREMENTS_COPY = {
   hoverCardFeatures: [
     'Precise, professional-grade measurements',
     'Nothing for you to photograph or upload',
-    'Ready in 24-48 hours',
     'Cost rebated when you complete a job on the platform',
   ],
 
@@ -126,13 +132,13 @@ export const MEASUREMENTS_COPY = {
   // Hover steps (help-measurements.html:614-636).
   hoverStep1Title: 'Purchase Your Report',
   hoverStep1Text:
-    'Pay the $22.63 fee securely through Stripe. This covers your Aerial Roof Report.',
+    'Pay the $22.63 fee securely. This covers your Aerial Roof Report.',
   hoverStep2Title: 'We Order It',
   hoverStep2Text:
     "We place the order with our measurement service using your property address. Nothing is required from you at this step.",
   hoverStep3Title: 'Receive Your Report',
   hoverStep3Text:
-    "Our measurement service creates a detailed measurement report (usually 24-48 hours). We'll save it in your account — you'll get a notification when it's ready.",
+    "Our measurement service creates a detailed measurement report. We'll save it in your account — you'll get a notification when it's ready.",
 
   // Info callout (help-measurements.html:639) — "<strong>What you'll need:</strong> …" flattened.
   hoverWhatYouNeed:
@@ -143,13 +149,10 @@ export const MEASUREMENTS_COPY = {
   // Shared "go back" button (help-measurements.html:646/724).
   chooseDifferentButton: '← Choose Different Option',
 
-  // ── Stripe card form (help-measurements.html:649-659) ──
+  // ── Card form (help-measurements.html:649-659) ──
   hoverCardFormLead: '💳 Enter your card details to complete the $22.63 purchase:',
   hoverPayButton: 'Pay $22.63 Securely',
   hoverCancelButton: 'Cancel',
-  // Stripe security line (help-measurements.html:658) — LOCKED, exact.
-  stripeSecurityLine:
-    '🔒 Payment secured by Stripe. Your card info is never stored on our servers.',
 
   // ── Hover payment success (help-measurements.html:663-676) ──
   hoverSuccessIcon: '📐',
@@ -158,7 +161,7 @@ export const MEASUREMENTS_COPY = {
     'Your aerial roof measurement report is on its way. There is nothing else for you to do.',
   // "<strong>Next steps:</strong> …" flattened (help-measurements.html:671).
   hoverSuccessNextSteps:
-    'Next steps: None — we take it from here. The report is usually ready in 24-48 hours.',
+    'Next steps: None — we take it from here.',
   // Shared return-to-dashboard button (help-measurements.html:675/742).
   returnToDashboardButton: 'Return to Dashboard',
 
