@@ -1,0 +1,38 @@
+name: Static gh-3911 Pause Static Measurement Page Tests
+
+# gh-3911 -- the static help-measurements.html page shows no $22.63 card and creates no PaymentIntent while the P23 flag is off.
+# Static, no browser, no network, no secrets. `pull_request` only, read-only token, path-filtered.
+
+on:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - 'help-measurements.html'
+      - 'js/config.js'
+      - 'tests/gh3911-pause-static-measurement.mjs'
+      - '.github/workflows/static-gh3911-pause-static-measurement.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-gh3911-pause-static-measurement-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  pause-static-measurement:
+    name: Static measurement page is paused while the P23 flag is off
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.x'
+      - name: Pause test (gh3911-pause-static-measurement)
+        run: node tests/gh3911-pause-static-measurement.mjs

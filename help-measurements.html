@@ -1016,6 +1016,10 @@
 
         // Step 1 — Create PaymentIntent and show card form (no charge yet)
         async function purchaseHover() {
+            // gh-3911 ("3858 pause", owner answer relayed in #3929 comment 7354904969): this page cannot start a payment while the measurement charge
+            // is switched off. CONFIG.MEASUREMENT_CHARGE_ENABLED is false in js/config.js; only P23's deliberate switch-on lifts this. No PaymentIntent is
+            // requested and no card element is mounted below this line unless the flag is exactly true.
+            if (typeof CONFIG === 'undefined' || CONFIG.MEASUREMENT_CHARGE_ENABLED !== true) return;
             const btn = document.getElementById('purchaseHoverBtn');
             const originalText = btn.innerHTML;
             btn.disabled = true;
@@ -1335,6 +1339,20 @@
             }
         }
 
+    </script>
+    <script>
+    // gh-3911-pause-begin
+    // "3858 pause" (owner answer relayed in #3929 comment 7354904969): while CONFIG.MEASUREMENT_CHARGE_ENABLED is not exactly true, the paid
+    // $22.63 card and the Stripe card form are removed from the page. No new customer sentence is shown; the free Ask-Your-Adjuster card stays.
+    (function () {
+        var chargeOn = typeof CONFIG !== 'undefined' && CONFIG.MEASUREMENT_CHARGE_ENABLED === true;
+        if (chargeOn) return;
+        var hoverCard = document.querySelector('.path-card[onclick="selectPath(\'hover\')"]');
+        if (hoverCard && hoverCard.parentNode) hoverCard.parentNode.removeChild(hoverCard);
+        var payForm = document.getElementById('hoverPaymentForm');
+        if (payForm && payForm.parentNode) payForm.parentNode.removeChild(payForm);
+    })();
+    // gh-3911-pause-end
     </script>
     <!-- gh-3635: js/guarantee-gate.js is loaded by oqLoadGuaranteeGate() after the covered mark is set -->
 </body>
