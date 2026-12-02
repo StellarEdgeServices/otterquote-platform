@@ -120,6 +120,12 @@ import {
   type ClaimFeeRow,
 } from "./charged-fee-no-charge-id-check.ts"; // gh-1759
 import {
+  MEASUREMENT_PI_ALERT_TYPE,
+  runMeasurementPiBackstop,
+  type BackstopDeps,
+  type StripePiPage,
+} from "./measurement-pi-backstop-check.ts"; // gh-3897
+import {
   alertEmailText,
   cronErrorAlert,
   cronStalenessAlert,
@@ -1151,6 +1157,58 @@ This is an automated internal alert from OtterQuote platform monitoring (gh-1759
   return { checked: true, alertsFired, count: result.count };
 }
 
+/**
+ * Phase 8 (gh-3897): succeeded live measurement PaymentIntent (last 48h) with no hover_orders row. READ-ONLY, INTERNAL ONLY.
+ * One Stripe GET list (existing STRIPE_SECRET_KEY, live mode only), one hover_orders read per candidate, alert once per
+ * PaymentIntent via the EXISTING fireAlert(). Pure rule + dedupe in measurement-pi-backstop-check.ts. Soft-fails, never throws.
+ */
+async function runMeasurementPiBackstopPhase(
+  supabase: ReturnType<typeof createClient>,
+  mailgunApiKey: string,
+  mailgunDomain: string,
+): Promise<{ checked: boolean; alertsFired: number; orphans: number; skipped?: string }> {
+  const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
+  if (!stripeKey) {
+    console.warn("[platform-health-check] Phase 8 (measurement PI backstop): STRIPE_SECRET_KEY not set, skipped");
+    return { checked: false, alertsFired: 0, orphans: 0, skipped: "no-stripe-key" };
+  }
+  const deps: BackstopDeps = {
+    async listPage(createdGte, startingAfter) {
+      const qs = new URLSearchParams({ limit: "100", "created[gte]": String(createdGte) });
+      if (startingAfter) qs.set("starting_after", startingAfter);
+      const res = await fetch(`https://api.stripe.com/v1/payment_intents?${qs.toString()}`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${stripeKey}` },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) throw new Error(`stripe list HTTP ${res.status}`);
+      return await res.json() as StripePiPage;
+    },
+    async orderExists(piId) {
+      const { data, error } = await supabase.from("hover_orders").select("id").eq("homeowner_stripe_payment_intent_id", piId).limit(1);
+      if (error) throw new Error("hover_orders read failed");
+      return Array.isArray(data) && data.length > 0;
+    },
+    async alreadyAlerted(piId) {
+      const { data, error } = await supabase
+        .from("platform_alerts_log")
+        .select("id")
+        .eq("alert_type", MEASUREMENT_PI_ALERT_TYPE)
+        .ilike("message", `%${piId}%`)
+        .limit(1);
+      if (error) throw new Error("alert lookup failed");
+      return Array.isArray(data) && data.length > 0;
+    },
+    fire: (alertType, functionName, subject, message) =>
+      fireAlert(supabase, mailgunApiKey, mailgunDomain, alertType, functionName, subject,
+        `${message}
+Checked at: ${formatDualTimestamp(new Date())}
+This is an automated internal alert from OtterQuote platform monitoring (gh-3897).`),
+  };
+  const r = await runMeasurementPiBackstop(deps);
+  return { checked: !r.skipped || r.skipped === "read-error", alertsFired: r.alertsFired, orphans: r.orphans, skipped: r.skipped };
+}
+
 // =============================================================================
 // MAIN HANDLER
 // =============================================================================
@@ -1228,6 +1286,10 @@ serve(async (req) => {
   // Read-only, internal-only, own soft-fail path. Reuses the Phase 6 proof flag so a planted test claim can exercise it.
   const phase7 = await runChargedFeeChargeIdCheck(supabase, mailgunApiKey, mailgunDomain, feeGapIncludeTest);
 
+  // ── Phase 8: succeeded measurement PaymentIntent with no hover_orders row (gh-3897) ──
+  // Read-only, internal-only, own soft-fail path.
+  const phase8 = await runMeasurementPiBackstopPhase(supabase, mailgunApiKey, mailgunDomain);
+
   const elapsed = Date.now() - startedAt;
 
   const result = {
@@ -1257,7 +1319,11 @@ serve(async (req) => {
     chargedFeeNoChargeIdAlertsCount: phase7.alertsFired,
     chargedFeeNoChargeIdCount: phase7.count,
     chargedFeeNoChargeIdSkipped: phase7.skipped ?? null,
-    totalAlerts:        phase1.alertsFired + phase2.alertsFired + phase3.alertsFired + phase4.alertsFired + phase5.alertsFired + phase6.alertsFired + phase7.alertsFired,
+    measurementPiBackstopChecked: phase8.checked,
+    measurementPiBackstopAlertsCount: phase8.alertsFired,
+    measurementPiBackstopOrphans: phase8.orphans,
+    measurementPiBackstopSkipped: phase8.skipped ?? null,
+    totalAlerts:        phase1.alertsFired + phase2.alertsFired + phase3.alertsFired + phase4.alertsFired + phase5.alertsFired + phase6.alertsFired + phase7.alertsFired + phase8.alertsFired,
     elapsedMs:          elapsed,
     ranAt:              new Date().toISOString(),
   };
