@@ -119,6 +119,7 @@ import {
   CHARGED_FEE_FUNCTION_NAME,
   type ClaimFeeRow,
 } from "./charged-fee-no-charge-id-check.ts"; // gh-1759
+import { makeBackstopDeps, runMeasurementPiBackstop } from "./measurement-pi-backstop-check.ts"; // gh-3897
 import {
   alertEmailText,
   cronErrorAlert,
@@ -1151,6 +1152,27 @@ This is an automated internal alert from OtterQuote platform monitoring (gh-1759
   return { checked: true, alertsFired, count: result.count };
 }
 
+/**
+ * Phase 8 (gh-3897): succeeded live measurement PaymentIntent (paid in the last 48h) with no hover_orders row. READ-ONLY, INTERNAL ONLY.
+ * Deps (Stripe GET list, hover_orders read, delivered-alert dedupe, degraded alerts) live in measurement-pi-backstop-check.ts.
+ * The alert uses the existing sendMailgunAlert + platform_alerts_log directly rather than fireAlert(): fireAlert() logs the row
+ * even when the email failed and dedupes only on (function_name, alert_type) for 15 min, so it cannot give per-PaymentIntent,
+ * delivery-aware dedupe without changing its behaviour for every other caller. Soft-fails, never throws.
+ */
+async function runMeasurementPiBackstopPhase(
+  supabase: ReturnType<typeof createClient>,
+  mailgunApiKey: string,
+  mailgunDomain: string,
+): Promise<{ checked: boolean; alertsFired: number; orphans: number; degraded: string[]; truncated: boolean }> {
+  const r = await runMeasurementPiBackstop(makeBackstopDeps({
+    sb: supabase,
+    stripeKey: Deno.env.get("STRIPE_SECRET_KEY"),
+    sendEmail: (subject, body) => sendMailgunAlert(mailgunApiKey, mailgunDomain, subject,
+      `${body}\nChecked at: ${formatDualTimestamp(new Date())}\nThis is an automated internal alert from OtterQuote platform monitoring (gh-3897).`),
+  }));
+  return { checked: r.degraded.every((d) => d === "read-error" || d === "send-failed" || d === "unknown-success-time"), alertsFired: r.alertsFired, orphans: r.orphans, degraded: r.degraded, truncated: r.truncated };
+}
+
 // =============================================================================
 // MAIN HANDLER
 // =============================================================================
@@ -1228,6 +1250,10 @@ serve(async (req) => {
   // Read-only, internal-only, own soft-fail path. Reuses the Phase 6 proof flag so a planted test claim can exercise it.
   const phase7 = await runChargedFeeChargeIdCheck(supabase, mailgunApiKey, mailgunDomain, feeGapIncludeTest);
 
+  // ── Phase 8: succeeded measurement PaymentIntent with no hover_orders row (gh-3897) ──
+  // Read-only, internal-only, own soft-fail path.
+  const phase8 = await runMeasurementPiBackstopPhase(supabase, mailgunApiKey, mailgunDomain);
+
   const elapsed = Date.now() - startedAt;
 
   const result = {
@@ -1257,7 +1283,12 @@ serve(async (req) => {
     chargedFeeNoChargeIdAlertsCount: phase7.alertsFired,
     chargedFeeNoChargeIdCount: phase7.count,
     chargedFeeNoChargeIdSkipped: phase7.skipped ?? null,
-    totalAlerts:        phase1.alertsFired + phase2.alertsFired + phase3.alertsFired + phase4.alertsFired + phase5.alertsFired + phase6.alertsFired + phase7.alertsFired,
+    measurementPiBackstopChecked: phase8.checked,
+    measurementPiBackstopAlertsCount: phase8.alertsFired,
+    measurementPiBackstopOrphans: phase8.orphans,
+    measurementPiBackstopDegraded: phase8.degraded,
+    measurementPiBackstopTruncated: phase8.truncated,
+    totalAlerts:        phase1.alertsFired + phase2.alertsFired + phase3.alertsFired + phase4.alertsFired + phase5.alertsFired + phase6.alertsFired + phase7.alertsFired + phase8.alertsFired,
     elapsedMs:          elapsed,
     ranAt:              new Date().toISOString(),
   };
