@@ -1,4 +1,4 @@
--- gh-3374 (second bump): move the server-held contractor AGREEMENT version label from 'v3-2026-11' to 'v4-2026-11' (D-366 / D-138 Amendment 2).
+-- gh-3374 (second bump): move the server-held contractor AGREEMENT version label from 'v3-2026-11' to 'v4-2026-11' (D-366, whose execution list names a server-held agreement_version kept apart from the CPA version; scope: Ben's ruling, #3374 comment 6993956936; GO: Dustin, #3374 comment 7086766202). The earlier citation 'D-138 Amendment 2' (the #3345 cancellation-policy amendment, v3 basis) is not the basis for v4 and is removed.
 -- STATUS (gh-1438, as of 2026-11-19T13:12:27Z): NOT APPLIED
 -- EVIDENCE: drafted on main ae1feafd. Read-only production reads by the author on 2026-11-19 (Supabase SELECT, project yeszghaspzwwstvsrioa): agreement_version_current = one row, 'v3-2026-11', set_at 2026-11-05 18:07:45Z; accept_cpa() reads it; cpa_versions current = 'v1-2026-04'; contractors with an acceptance, non-test: 0 (all 14 accepted rows are is_test); non-test contractors: 1, pending_approval, agreement_version NULL; newest ledger version 20261119122245.
 -- REPO COPY: none
