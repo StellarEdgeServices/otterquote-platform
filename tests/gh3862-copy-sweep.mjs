@@ -3,7 +3,9 @@
  * Source-level guard (no browser, no network, no database):
  *   T1  terms.html: the Section 8.5 heading carries id="section-8-5" (the anchor the charge step links to)
  *   T2  terms.html: Section 8.5 carries no "3D" and no "non..." word; the 8.4 / 8.5 wording is otherwise untouched (the only
- *       difference from the pre-sweep text is that id; the Terms 8.4/8.5 amendment sentence is NOT part of this change, it is Dustin's)
+ *       difference from the pre-sweep text is that id plus the two approved additions in T3)
+ *   T3  terms.html: Dustin's approved 8.5 sentence ("If we cannot deliver the report, Otter Quotes refunds the Measurement Fee in full.",
+ *       'OK', #3862 comment 7355609602) is in 8.5, and 8.4 carries the matching cross-reference
  *   S1  help-measurements.html (static): the paid card path is gated by CONFIG.MEASUREMENT_CHARGE_ENABLED === true; with no flag the
  *       card is removed from the page and selectPath('hover') does nothing (the REAL selectPath, run in a vm)
  *   S2  help-measurements.html: the gate does not set the flag anywhere (js/config.js and every other file stay without it)
@@ -38,6 +40,15 @@ ok(!/3D/.test(s85), 'T2 Section 8.5 carries no "3D"');
 ok(!/\bnon-\w+|\bnonrefundable/i.test(s85), 'T2 Section 8.5 carries no "non-..." (non-refundable and the like) word');
 ok(/\bnon-refundable\b/i.test(terms.slice(terms.indexOf('8.4 No Refunds'), terms.indexOf('8.5 Measurement Fee and Rebate'))), 'T2 control: the "non..." matcher does see "non-refundable" in 8.4 (the matcher is live)');
 ok(/\$22\.63 USD/.test(s85) && /refund the Measurement Fee in full/.test(s85), 'T2 the 8.5 rebate text is still there, untouched');
+
+const SENT85 = 'If we cannot deliver the report, Otter Quotes refunds the Measurement Fee in full.';
+const XREF84 = 'This Section 8.4 also does not apply to the refund of the Measurement Fee described in Section 8.5 if we cannot deliver the report.';
+const s84 = terms.slice(terms.indexOf('8.4 No Refunds'), terms.indexOf('8.5 Measurement Fee and Rebate'));
+ok(s85.includes(SENT85), 'T3 Section 8.5 carries the approved failed-delivery refund sentence');
+ok(s84.includes(XREF84), 'T3 Section 8.4 carries the matching cross-reference');
+ok(!terms.replace(SENT85, '').includes(SENT85) && !s85.replace(SENT85, '').includes(SENT85), 'T3 the 8.5 sentence appears exactly once');
+ok(!section85(terms.replace(SENT85, '')).includes(SENT85), 'T3 negative control: the pre-amendment 8.5 text fails the sentence check');
+ok(!/non-\w+/i.test(SENT85 + XREF84.replace('does not apply', '')), 'T3 the new sentences add no "non-..." word');
 
 // ── S1 / S2 ──
 const html = read('help-measurements.html');
