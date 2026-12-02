@@ -1,0 +1,39 @@
+name: Static Repair Intake Submit Hint Test
+
+# gh-3944 -- repair-intake.html: Submit helper line, no capture attribute on photo inputs, failed photo upload is not silently submitted.
+# Runs tests/gh3944-repair-intake-submit-hint.mjs (executes the page's own functions in a vm with stubs).
+# `pull_request` only, no secrets, read-only token, path-filtered.
+
+on:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - 'repair-intake.html'
+      - 'dashboard.html'
+      - 'tests/gh3944-repair-intake-submit-hint.mjs'
+      - '.github/workflows/static-gh3944-repair-intake-submit-hint.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-gh3944-repair-intake-submit-hint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  submit-hint:
+    name: Repair intake submit hint and upload failure static assertions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.x'
+      - name: Submit hint and upload-failure assertions (gh3944-repair-intake-submit-hint)
+        run: node tests/gh3944-repair-intake-submit-hint.mjs
