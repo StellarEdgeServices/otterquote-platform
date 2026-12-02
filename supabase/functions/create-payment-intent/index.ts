@@ -62,6 +62,7 @@ import { AMBIGUOUS_OUTCOME_CODE, fetchStripeWithTimeout } from "./stripe-fetch.t
 import { AmbiguousChargeOutcomeError, runOffSessionPlatformFeeCharge } from "./off-session-charge.ts";
 import { checkRowsWritten, zeroRowWriteMessage } from "../_shared/zero-row-update-guard.ts";
 import { platformFeeCents } from "../_shared/platform-fee.ts"; // gh-3488 / D-267
+import { measurementChargePaused, measurementPausedResponseBody, MEASUREMENT_PAUSED_STATUS } from "./measurement-pause.ts"; // gh-3911
 
 const FUNCTION_NAME = "create-payment-intent";
 const STRIPE_API_BASE = "https://api.stripe.com/v1";
@@ -172,6 +173,15 @@ serve(async (req) => {
   try {
     const requestBody = await req.json();
     const { amount: clientAmount, currency, description, metadata, contractor_id, off_session } = requestBody;
+
+    // gh-3911 ("3858 pause", owner answer relayed in #3929 comment 7354904969): while the P23 measurement-charge flag is off, no homeowner
+    // measurement PaymentIntent is created: refused before the price read, the GPC write and any Stripe call. Lifted only by setting
+    // MEASUREMENT_CHARGE_ENABLED to exactly "true" (the same switch the P23 reconcile and hand-off use). Other charge types are untouched.
+    if (metadata?.type === "hover_measurement" && measurementChargePaused((k) => Deno.env.get(k))) {
+      console.warn(`[${FUNCTION_NAME}] gh-3911: hover_measurement PaymentIntent refused, measurement charge is paused`);
+      return new Response(JSON.stringify(measurementPausedResponseBody()),
+        { status: MEASUREMENT_PAUSED_STATUS, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     // gh-2107 / D-330 half 2: honour a Global Privacy Control advertising-sharing opt-out (Sec-GPC: 1 on the request, or
     // gpc: true from the page's navigator.globalPrivacyControl) by flagging the caller's profile BEFORE any Purchase exists;

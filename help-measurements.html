@@ -1016,6 +1016,10 @@
 
         // Step 1 — Create PaymentIntent and show card form (no charge yet)
         async function purchaseHover() {
+            // gh-3911 ("3858 pause", owner answer relayed in #3929 comment 7354904969): this page cannot start a payment while the measurement charge
+            // is switched off. CONFIG.MEASUREMENT_CHARGE_ENABLED is false in js/config.js; only P23's deliberate switch-on lifts this. Nothing below
+            // this line runs (no payment request, no card field) unless the flag is exactly true.
+            if (typeof CONFIG === 'undefined' || CONFIG.MEASUREMENT_CHARGE_ENABLED !== true) return;
             const btn = document.getElementById('purchaseHoverBtn');
             const originalText = btn.innerHTML;
             btn.disabled = true;
@@ -1335,6 +1339,23 @@
             }
         }
 
+    </script>
+    <script>
+    // gh-3911-pause-begin
+    // "3858 pause" (owner answer relayed in #3929 comment 7354904969): while CONFIG.MEASUREMENT_CHARGE_ENABLED is not exactly true, the paid
+    // path card (the one whose price shows a dollar amount) and the card form are removed. No new customer sentence is shown; the free card stays.
+    (function () {
+        var chargeOn = typeof CONFIG !== 'undefined' && CONFIG.MEASUREMENT_CHARGE_ENABLED === true;
+        if (chargeOn) return;
+        var cards = document.querySelectorAll('.path-card');
+        for (var i = 0; i < cards.length; i++) {
+            var price = cards[i].querySelector('.path-card-price');
+            if (price && price.textContent.indexOf('$') !== -1 && cards[i].parentNode) cards[i].parentNode.removeChild(cards[i]);
+        }
+        var cardForms = document.querySelectorAll('[id$="PaymentForm"]');
+        for (var k = 0; k < cardForms.length; k++) if (cardForms[k].parentNode) cardForms[k].parentNode.removeChild(cardForms[k]);
+    })();
+    // gh-3911-pause-end
     </script>
     <!-- gh-3635: js/guarantee-gate.js is loaded by oqLoadGuaranteeGate() after the covered mark is set -->
 </body>
