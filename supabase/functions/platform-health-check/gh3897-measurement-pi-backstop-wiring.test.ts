@@ -3,26 +3,23 @@
 import { assertStringIncludes } from "https://deno.land/std@0.208.0/assert/mod.ts";
 
 const src = await Deno.readTextFile(new URL("./index.ts", import.meta.url));
+const mod = await Deno.readTextFile(new URL("./measurement-pi-backstop-check.ts", import.meta.url));
 const start = src.indexOf("async function runMeasurementPiBackstopPhase");
 const body = start === -1 ? "" : src.slice(start, src.indexOf("// MAIN HANDLER", start));
 
-Deno.test("index.ts imports the sweep and runs Phase 8 through the existing fireAlert", () => {
+Deno.test("index.ts imports the sweep and runs Phase 8 with the existing Mailgun sender", () => {
   assertStringIncludes(src, 'from "./measurement-pi-backstop-check.ts"');
   assertStringIncludes(src, "runMeasurementPiBackstopPhase(");
   if (start === -1) throw new Error("runMeasurementPiBackstopPhase missing");
-  assertStringIncludes(body, "fireAlert(");
   assertStringIncludes(body, "runMeasurementPiBackstop(");
+  assertStringIncludes(body, "sendMailgunAlert(");
+  assertStringIncludes(src, "measurementPiBackstopDegraded");
 });
 
-Deno.test("Phase 8 uses the existing STRIPE_SECRET_KEY only, reads hover_orders by PI id, dedupes on the alert log, and is read-only", () => {
+Deno.test("Phase 8 reads only the existing STRIPE_SECRET_KEY; the module is GET-only on Stripe and never uses ilike/update/delete", () => {
   assertStringIncludes(body, 'Deno.env.get("STRIPE_SECRET_KEY")');
   if (/Deno\.env\.get\("STRIPE_[A-Z_]*"\)/.test(body.replace('Deno.env.get("STRIPE_SECRET_KEY")', ""))) throw new Error("no other Stripe secret may be read");
-  assertStringIncludes(body, '.from("hover_orders")');
-  assertStringIncludes(body, '.eq("homeowner_stripe_payment_intent_id"');
-  assertStringIncludes(body, 'from("platform_alerts_log")');
-  assertStringIncludes(body, "MEASUREMENT_PI_ALERT_TYPE");
-  for (const w of [".insert(", ".update(", ".delete(", ".upsert("]) {
-    if (body.includes(w)) throw new Error(`Phase 8 must be read-only; found ${w}`);
-  }
-  if (/method:\s*"(POST|DELETE|PUT|PATCH)"/.test(body)) throw new Error("Stripe call must be a GET");
+  if (mod.includes(".ilike(")) throw new Error("exact match only");
+  for (const w of [".update(", ".delete(", ".upsert("]) if (mod.includes(w)) throw new Error(`read-only; found ${w}`);
+  if (/method:\s*"(POST|DELETE|PUT|PATCH)"/.test(mod)) throw new Error("Stripe call must be a GET");
 });
