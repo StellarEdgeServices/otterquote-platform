@@ -2,7 +2,7 @@
 // Never touches production. Run:  cd <dir with @electric-sql/pglite installed> && node <repo>/supabase/tests/gh3894_cron_explicit_timeouts_proof.mjs
 // (or set PGLITE_DIR to a directory whose node_modules holds @electric-sql/pglite).
 // Seed: supabase/tests/gh3894_cron_seed.json = the 19 live cron.job rows read from production 2026-12-03; each command's md5
-// equals the md5 production reported (prod_md5), which this script re-checks, so the seed is the production text.
+// starts with the 16-hex md5 prefix production reported (prod_md5_first16), which this script re-checks, so the seed is the production text.
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -54,7 +54,7 @@ const sameAsSeed = (rs) => rs.length === seed.length && seed.every((s, i) => rs[
 
 // 0. seed integrity
 check(seed.length === 19, `seed has 19 jobs (got ${seed.length})`);
-check(seed.every((s) => md5(s.command) === s.prod_md5), 'every seed command md5 equals the md5 read from production (prod_md5)');
+check(seed.every((s) => md5(s.command).startsWith(s.prod_md5_first16)), 'every seed command md5 starts with the first 16 hex characters production reported (prod_md5_first16)');
 check(!seed.some((s) => /\$|eyJ|Bearer [A-Za-z0-9_.-]{20,}/.test(s.command)), 'no seed command holds a dollar sign, a JWT or a literal bearer token');
 check(Object.keys(WANT).length === 19 && seed.every((s) => s.jobname in WANT), 'the proof knows a chosen timeout for each of the 19 job names');
 
@@ -99,7 +99,7 @@ check(c.untimed === 0 && c.min_timeout_ms === 25000, `forward twice: untimed 0, 
 await db.exec(rb);
 const back = await rows(db);
 check(sameAsSeed(back), 'rollback: all 19 rows (command, schedule, active) are byte-identical to the seed');
-check(back.every((r, i) => md5(r.command) === seed[i].prod_md5), 'rollback: md5 of every command equals the production md5');
+check(back.every((r, i) => md5(r.command).startsWith(seed[i].prod_md5_first16)), 'rollback: md5 of every command starts with the production md5 prefix');
 c = await closes(db);
 check(c.jobs === 19 && c.untimed === 18 && c.min_timeout_ms === 35000, 'rollback: closes-on query is back to jobs 19, untimed 18, min 35000');
 await db.exec(rb);

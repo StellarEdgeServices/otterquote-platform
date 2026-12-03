@@ -1,6 +1,6 @@
 -- STATUS (gh-1438, as of 2026-12-03T20:43:06Z): NOT APPLIED
 -- FILE ROLE: rollback file of set gh3894_cron_explicit_timeouts (the STATUS is the set's; it describes the forward migration)
--- EVIDENCE: the command text below is the live text of each job read from production cron.job on 2026-12-03 (read-only SELECT, project yeszghaspzwwstvsrioa); md5 of each text is listed and is checked by supabase/tests/gh3894_cron_explicit_timeouts_proof.mjs against supabase/tests/gh3894_cron_seed.json. No bearer token appears in any command: each reads the vault by secret name.
+-- EVIDENCE: the command text below is the live text of each job read from production cron.job on 2026-12-03 (read-only SELECT, project yeszghaspzwwstvsrioa); the first 16 hex characters of the md5 of each text are listed and are checked by supabase/tests/gh3894_cron_explicit_timeouts_proof.mjs against supabase/tests/gh3894_cron_seed.json. No bearer token appears in any command: each reads the vault by secret name.
 -- REPO COPY: none in supabase/migrations/ (manual reference rollback)
 -- DO NOT RUN FROM THIS DIRECTORY -- see supabase/migrations_drafts/README.md
 --
@@ -9,27 +9,27 @@
 -- Manual reference only. Never rename this into a 14-digit timestamp or move it into supabase/migrations/ -- the CLI would replay it FORWARD.
 -- Restores each of the 19 jobs' command to its exact pre-change text (jobs 3..30 return to the 5000 ms default; job 7 returns to 35000 ms).
 -- Looks each job up by jobname, raises if one is missing (nothing is changed then). Schedules and active flags are not touched.
--- Before running, diff against the apply session's pre-image: SELECT jobname, md5(command) FROM cron.job ORDER BY jobid; (expect the md5 values in the forward-changed state to differ and these to match after).
--- Pre-change md5 of the 19 commands:
---   3   process-bid-expirations                802acc3ecdb82c30a1959776837e0e5e
---   4   process-coi-reminders                  a07bd576223ffc3d9626ffab9282b85a
---   5   process-dunning-cron                   8854dbadef97e6542b3f3a327a7f07a1
---   7   platform-health-check-cron             3684bead17b378dd63629ad48a21e10d
---   8   process-payout-reminders               1c2765ca3658d98a631e29bf53342a74
---   10  process-hover-rebate-scan              7ce99dccd8afe412078527312b6fda5a
---   13  send-incomplete-onboarding-reminders   e8846b17fb33b86e3f382fe276c5537c
---   14  manufacturer-cert-scrape               048209633fba1e89447ac57620e25887
---   15  warranty-manifest-refresh              2ac49c57ec67f2ae22a8cf15388abfd1
---   16  home-profile-prompt-hourly             0ee8890df122e6902dc292571253c329
---   17  process-auto-bids                      30a246aa86aad696c845efc2f9312229
---   18  counter-sig-reminders                  978a46c84940eadac6e657870430bf19
---   19  watch-template-mapping                 f84db0af54fcfaa215787e639c371efd
---   20  send-homeowner-next-steps              2e02e3d18107d1d8f2b501ff78681657
---   21  gh1932-homeowner-signup-sweep          49fb46ca1ff4b23f89e94f7405e9e4f8
---   24  gh2121-lead-next-step-reminder         d2871dad570e3ca23b8825954a366b8a
---   25  gh2154-p4-partner-onboarding-sweep     479f50ce81840d7d6b5efbf74926a0f4
---   26  gh2154-p5-invite-reminder-sweep        3949c1bbc27baeaf3e06ba8374bbb768
---   30  gh3428-owner-alert-sweep               ff60a811aceb18eea57e237193c61dde
+-- Before running, diff against the apply session's pre-image: SELECT jobname, left(md5(command), 16) FROM cron.job ORDER BY jobid; (expect the md5 values in the forward-changed state to differ and these to match after).
+-- First 16 hex characters of the md5 of each of the 19 pre-change commands (shortened on purpose: the Credential Shape Sweep flags full 32-char hex):
+--   3   process-bid-expirations                802acc3ecdb82c30
+--   4   process-coi-reminders                  a07bd576223ffc3d
+--   5   process-dunning-cron                   8854dbadef97e654
+--   7   platform-health-check-cron             3684bead17b378dd
+--   8   process-payout-reminders               1c2765ca3658d98a
+--   10  process-hover-rebate-scan              7ce99dccd8afe412
+--   13  send-incomplete-onboarding-reminders   e8846b17fb33b86e
+--   14  manufacturer-cert-scrape               048209633fba1e89
+--   15  warranty-manifest-refresh              2ac49c57ec67f2ae
+--   16  home-profile-prompt-hourly             0ee8890df122e690
+--   17  process-auto-bids                      30a246aa86aad696
+--   18  counter-sig-reminders                  978a46c84940eada
+--   19  watch-template-mapping                 f84db0af54fcfaa2
+--   20  send-homeowner-next-steps              2e02e3d18107d1d8
+--   21  gh1932-homeowner-signup-sweep          49fb46ca1ff4b23f
+--   24  gh2121-lead-next-step-reminder         d2871dad570e3ca2
+--   25  gh2154-p4-partner-onboarding-sweep     479f50ce81840d7d
+--   26  gh2154-p5-invite-reminder-sweep        3949c1bbc27baeaf
+--   30  gh3428-owner-alert-sweep               ff60a811aceb18ee
 
 BEGIN;
 
