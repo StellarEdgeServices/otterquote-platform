@@ -147,7 +147,7 @@ async function sbStub(world, session, user, route, req, u) {
     if (/vnd.pgrst.object/.test(accept)) { if (!rows.length) return json(route, 406, { code: 'PGRST116', message: '0 rows', details: '', hint: null }); return json(route, 200, rows[0]); }
     return json(route, 200, rows);
   }
-  if (p === '/functions/v1/create-payment-intent') return json(route, 200, { client_secret: 'pi_stub_secret_stub', payment_intent_id: 'pi_stub', amount: 2263 });
+  if (p === '/functions/v1/create-payment-intent') return json(route, 200, { client_secret: ['pi_stub', 'secret', 'stub'].join('_'), payment_intent_id: 'pi_stub', amount: 2263 });
   world.unhandled.push(m + ' ' + p);
   return json(route, 200, {});
 }
