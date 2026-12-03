@@ -1,0 +1,44 @@
+name: Static Deductible RPC Page Test
+
+# gh-3896 -- dashboard.html sets claims.deductible_amount only through the set_claim_deductible RPC (client validation = the server cap).
+# Runs tests/gh3896-dashboard-deductible-rpc.mjs and tests/gh3136-dashboard-deferred.mjs (the deferred-prompts pins this change touches).
+# `pull_request` only, no secrets, read-only token, path-filtered.
+
+on:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - 'dashboard.html'
+      - 'tests/gh3896-dashboard-deductible-rpc.mjs'
+      - 'tests/gh3136-dashboard-deferred.mjs'
+      - 'supabase/migrations_drafts/gh3896_claims_deductible_amount_rpc_guard.sql'
+      - '.github/workflows/static-gh3896-deductible-rpc-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-gh3896-deductible-rpc-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  deductible-rpc:
+    name: Dashboard deductible RPC static assertions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.x'
+      - name: Page assertions (gh3896-dashboard-deductible-rpc)
+        run: node tests/gh3896-dashboard-deductible-rpc.mjs
+      - name: Deferred-prompt pins (gh3136-dashboard-deferred)
+        run: node tests/gh3136-dashboard-deferred.mjs

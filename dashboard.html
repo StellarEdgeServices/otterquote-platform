@@ -2242,7 +2242,9 @@
               </select>
             `;
           } else if (field.type === 'currency') {
-            input = `<input type="number" step="0.01" class="form-input" name="${field.key}" value="${escapeHtml(value)}" placeholder="0.00">`;
+            // gh-3896: a recorded deductible is read-only here (it is set once, through set_claim_deductible); a disabled input is not in FormData
+            const lockedAttr = (field.key === 'deductible_amount' && claimDeductibleIsSet(currentClaim)) ? ' disabled' : '';
+            input = `<input type="number" step="0.01" class="form-input" name="${field.key}" value="${escapeHtml(value)}" placeholder="0.00"${lockedAttr}>`;
           } else {
             input = `<input type="${field.type}" class="form-input" name="${field.key}" value="${escapeHtml(value)}" placeholder="">`;
           }
@@ -2344,24 +2346,52 @@
         if (rSkip) rSkip.addEventListener('click', () => { markReferralAnswered(); renderDeferredPrompts(); });
       }
 
+      // gh-3896: claims.deductible_amount is no longer written by a direct claims UPDATE (a trigger refuses it from the browser). The owner sets it
+      // once, through the set_claim_deductible RPC, within a cap. DEDUCTIBLE_MAX_USD must equal c_max_deductible in
+      // supabase/migrations_drafts/gh3896_claims_deductible_amount_rpc_guard.sql (owner answer, #3959 comment 7391579333: "$25,000 (Recommended)").
+      const DEDUCTIBLE_MAX_USD = 25000;
+      function claimDeductibleIsSet(claim) {
+        return !!claim && claim.deductible_amount !== null && claim.deductible_amount !== undefined && claim.deductible_amount !== '';
+      }
+      function deductibleInputProblem(raw) {
+        const text = String(raw === null || raw === undefined ? '' : raw).trim();
+        if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(text)) return 'Enter your deductible as a dollar amount.';
+        const amount = parseFloat(text);
+        if (!(amount > 0)) return 'Enter your deductible as a dollar amount.';
+        if (amount > DEDUCTIBLE_MAX_USD) return 'Enter a deductible of $25,000 or less.';
+        return null;
+      }
+      function deductibleSaveErrorText(err) {
+        const code = err && err.code;
+        if (code === '22003') return 'Enter a deductible of $25,000 or less.';
+        if (code === '22023') return 'Enter your deductible as a dollar amount.';
+        if (code === '55000' || code === '55006') return 'Your deductible is already saved and can\u2019t be changed here.';
+        return 'Failed to save your deductible. Please try again.';
+      }
+      async function rpcSetClaimDeductible(amount) {
+        const { data: res, error } = await sb.rpc('set_claim_deductible', { p_claim_id: currentClaim.id, p_amount: amount });
+        if (error) throw error;
+        if (!res || res.ok !== true) throw new Error('set_claim_deductible returned no ok for claim ' + currentClaim.id);
+        return res;
+      }
+
       async function saveDeferredDeductible() {
         const input = document.getElementById('deductible-prompt-input');
-        const n = input ? parseFloat(input.value) : NaN;
-        if (!isFinite(n) || n < 0) { showError('Enter your deductible as a dollar amount.'); return; }
+        const problem = deductibleInputProblem(input ? input.value : '');
+        if (problem) { showError(problem); return; }
+        const n = parseFloat(String(input.value).trim());
         try {
           if (CONFIG.DEMO_MODE) {
             currentClaim.deductible_amount = n;
           } else if (sb) {
-            const { data: rows, error } = await sb.from('claims').update({ deductible_amount: n }).eq('id', currentClaim.id).select('id');
-            if (error) throw error;
-            if (!Array.isArray(rows) || rows.length === 0) throw new Error('zero-row update: claims.deductible_amount matched no rows for claim ' + currentClaim.id);
+            await rpcSetClaimDeductible(n);
             currentClaim.deductible_amount = n;
           }
           renderClaimInfo();
           showSuccess('Deductible saved.');
         } catch (err) {
           console.error('Deductible save error:', err);
-          showError('Failed to save your deductible. Please try again.');
+          showError(deductibleSaveErrorText(err));
         }
       }
 
@@ -3164,6 +3194,17 @@
             }
           }
 
+          // gh-3896: deductible_amount is not part of the claims UPDATE below (the column is guarded). A first value goes through the
+          // set_claim_deductible RPC; a recorded one is read-only (the input is disabled, so it is absent from FormData).
+          const deductibleRaw = updates.deductible_amount;
+          delete updates.deductible_amount;
+          let deductibleToSet = null;
+          if (deductibleRaw !== undefined && !claimDeductibleIsSet(currentClaim)) {
+            const deductibleProblem = deductibleInputProblem(deductibleRaw);
+            if (deductibleProblem) { showError(deductibleProblem); return; }
+            deductibleToSet = parseFloat(String(deductibleRaw).trim());
+          }
+
           // ── Collect fields from job-type-section (outside the <form> element) ──
           // Job type buttons
           const selectedType = window.selectedJobType
@@ -3228,7 +3269,19 @@
           if (CONFIG.DEMO_MODE) {
             // Demo mode: update local object only
             Object.assign(currentClaim, updates);
+            if (deductibleToSet !== null) currentClaim.deductible_amount = deductibleToSet;
           } else if (sb) {
+            // gh-3896: the deductible first, through its RPC; a refusal stops the save before any other field is written
+            if (deductibleToSet !== null) {
+              try {
+                await rpcSetClaimDeductible(deductibleToSet);
+                currentClaim.deductible_amount = deductibleToSet;
+              } catch (dedErr) {
+                console.error('Deductible save error:', dedErr);
+                showError(deductibleSaveErrorText(dedErr));
+                return;
+              }
+            }
             // Live mode: update database
             const { data, error } = await sb
               .from('claims')
