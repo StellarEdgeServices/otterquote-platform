@@ -2365,7 +2365,7 @@
         const code = err && err.code;
         if (code === '22003') return 'Enter a deductible of $25,000 or less.';
         if (code === '22023') return 'Enter your deductible as a dollar amount.';
-        if (code === '55000' || code === '55006') return 'Your deductible is already saved and can\u2019t be changed here.';
+        if (code === '55000' || code === '55006') return 'Your deductible is already saved.';
         return 'Failed to save your deductible. Please try again.';
       }
       async function rpcSetClaimDeductible(amount) {

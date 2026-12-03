@@ -15,11 +15,27 @@ Deno.test("gh3896 deductible: forward draft is NOT APPLIED, names its rollback a
   assert(sql.includes("7391579333") && sql.includes("$25,000 (Recommended)"));
 });
 
-Deno.test("gh3896 deductible: the cap is defined once, as 25000", async () => {
+Deno.test("gh3896 deductible: the cap is the named constant 25000 and every other copy of the number agrees", async () => {
   const code = strip(await Deno.readTextFile(FWD));
   assertEquals((code.match(/c_max_deductible CONSTANT numeric := 25000;/g) ?? []).length, 1);
-  assertEquals((code.match(/\b25000\b/g) ?? []).length, 2, "25000 appears in the constant and in the function COMMENT only");
   assert(code.includes("p_amount > c_max_deductible"));
+  // every number written next to the cap in this file: the constant, the function COMMENT, the pre-check, the CHECK and the constraint COMMENT
+  const caps = [...code.matchAll(/(?:<=|:=)\s*(\d{4,})/g)].map((m) => m[1]);
+  assertEquals([...new Set(caps)], ["25000"], "every '<= N' / ':= N' cap in the file is 25000: " + caps.join(","));
+  assert(caps.length >= 4, "constant, pre-check, CHECK and the comments carry the number");
+  const chk = code.match(/CHECK \(deductible_amount IS NULL OR \(deductible_amount > 0 AND deductible_amount <= (\d+)\)\)/);
+  assert(chk && chk[1] === "25000", "the CHECK must use the same number as the constant");
+  assert(code.includes("NOT (deductible_amount > 0 AND deductible_amount <= 25000)"), "the pre-check must test the same range as the CHECK");
+});
+
+Deno.test("gh3896 deductible: the column CHECK is fail-closed (pre-check raises, ADD CONSTRAINT validates) and named", async () => {
+  const code = strip(await Deno.readTextFile(FWD));
+  assert(code.includes("ALTER TABLE public.claims DROP CONSTRAINT IF EXISTS claims_deductible_amount_range;"));
+  assert(code.includes("ALTER TABLE public.claims ADD CONSTRAINT claims_deductible_amount_range"));
+  assert(!/NOT VALID/i.test(code), "no NOT VALID: every existing row is validated");
+  const pre = code.indexOf("v_bad > 0"), add = code.indexOf("ADD CONSTRAINT claims_deductible_amount_range");
+  assert(pre > 0 && add > pre, "the pre-check runs before the constraint is added");
+  assert(code.includes("ERRCODE = 'P0A82'"));
 });
 
 Deno.test("gh3896 deductible: SECURITY DEFINER RPC, pinned search_path, owner check, set-once, 2 decimals, locked row, distinct SQLSTATEs", async () => {
@@ -60,12 +76,14 @@ Deno.test("gh3896 deductible: trigger guard is built like the merged guards (INV
 Deno.test("gh3896 deductible: touches no object of the merged guards; rollback drops exactly its three objects", async () => {
   const code = strip(await Deno.readTextFile(FWD));
   assert(!code.includes("claims_guard_money_columns") && !code.includes("claims_guard_fee_stripe_columns"));
-  assert(!/\b(CREATE POLICY|ALTER POLICY|DROP POLICY|ALTER TABLE|DELETE FROM|INSERT INTO)\b/.test(code));
+  assert(!/\b(CREATE POLICY|ALTER POLICY|DROP POLICY|DELETE FROM|INSERT INTO)\b/.test(code));
+  assertEquals((code.match(/\bALTER TABLE\b/g) ?? []).length, 2, "the only table changes are the DROP/ADD of the one CHECK");
   const rb = strip(await Deno.readTextFile(RB));
+  assert(rb.includes("ALTER TABLE public.claims DROP CONSTRAINT IF EXISTS claims_deductible_amount_range;"));
   assert(rb.includes("DROP TRIGGER IF EXISTS claims_guard_deductible_amount ON public.claims;"));
   assert(rb.includes("DROP FUNCTION IF EXISTS public.claims_guard_deductible_amount();"));
   assert(rb.includes("DROP FUNCTION IF EXISTS public.set_claim_deductible(uuid, numeric);"));
-  assertEquals((rb.match(/\bDROP\b/g) ?? []).length, 3);
+  assertEquals((rb.match(/\bDROP\b/g) ?? []).length, 4);
   // the already-applied four-column draft is unchanged in meaning: it still does not cover deductible_amount
   const old = strip(await Deno.readTextFile(OLD));
   assert(!/deductible_amount/.test(old.replace(/COMMENT ON FUNCTION[\s\S]*?';/, "")));

@@ -81,6 +81,10 @@ async function directWrites(db) {
   out.push('D2 owner UPDATE deductible_amount = 1 on a set claim: ' + r.line.replace(/SQLSTATE=\d+ .*/, m => m.slice(0, 15)));
   r = await as(db, 'authenticated', OWNER, `INSERT INTO public.claims(user_id, is_test, deductible_amount) VALUES ('${OWNER}', true, 500)`);
   out.push('D3 owner INSERT with deductible_amount = 500: ' + r.line.replace(/SQLSTATE=\d+ .*/, m => m.slice(0, 15)));
+  r = await as(db, 'service_role', null, `UPDATE public.claims SET deductible_amount = 99999999.99 WHERE id='${c2}'`);
+  out.push('D4 service_role UPDATE deductible_amount = 99999999.99 (the parse-loss-sheet path, F1): ' + r.line.replace(/SQLSTATE=\d+ .*/, m => m.slice(0, 15)));
+  r = await as(db, 'service_role', null, `UPDATE public.claims SET deductible_amount = 0 WHERE id='${c2}'`);
+  out.push('D5 service_role UPDATE deductible_amount = 0: ' + r.line.replace(/SQLSTATE=\d+ .*/, m => m.slice(0, 15)));
   return out;
 }
 
@@ -92,7 +96,8 @@ console.log('=== PHASE 1: BEFORE the migration (negative control) ===');
 check(!(await db.query(`SELECT to_regprocedure('public.set_claim_deductible(uuid,numeric)') IS NOT NULL p`)).rows[0].p, 'set_claim_deductible does not exist yet');
 check(!(await db.query(`SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='claims_guard_deductible_amount') p`)).rows[0].p, 'claims_guard_deductible_amount trigger does not exist yet');
 for (const l of await directWrites(db)) { before.push(l); console.log('      ' + l); }
-check(before[0].includes('ACCEPTED') && before[1].includes('ACCEPTED') && before[2].includes('ACCEPTED'), 'NEGATIVE CONTROL: before the migration the owner can set deductible_amount directly (any value, repeatedly, and at INSERT)');
+check(before.slice(0, 3).every((l) => l.includes('ACCEPTED')), 'NEGATIVE CONTROL: before the migration the owner can set deductible_amount directly (any value, repeatedly, and at INSERT)');
+check(before[3].includes('ACCEPTED') && before[4].includes('ACCEPTED'), 'NEGATIVE CONTROL (REVIEW F1): before the migration service_role can write 99999999.99 and 0 (what parse-loss-sheet does with an uncapped parsed value)');
 let r = await as(db, 'authenticated', OWNER, `UPDATE public.claims SET deductible_stripe_id = 'x' WHERE id = '${await claimWith(db)}'`);
 check(!r.ok && r.code === '42501', 'the merged PR #3939 guard is loaded and still refuses deductible_stripe_id (' + r.line + ')');
 
@@ -160,6 +165,22 @@ check(r.ok && /rows=1/.test(r.line), 'the edit form payload minus deductible_amo
 r = await as(db, 'authenticated', OWNER, `UPDATE public.claims SET deductible_stripe_id = 'pi_forged' WHERE id='${cE}'`);
 check(!r.ok && r.code === '42501', 'the merged four-column guard (PR #3939) still refuses deductible_stripe_id alongside this one: ' + r.line);
 
+console.log('--- the column CHECK (REVIEW F1): binds every writer, service_role and admins included');
+const cF = await claimWith(db);
+for (const [label, v] of [['99999999.99', '99999999.99'], ['25000.01', '25000.01'], ['zero', '0'], ['negative', '-1'], ['0.004 (rounds to 0.00)', '0.004']]) {
+  r = await as(db, 'service_role', null, `UPDATE public.claims SET deductible_amount = ${v} WHERE id='${cF}'`);
+  check(!r.ok && r.code === '23514' && await ded(db, cF) === null, `service_role UPDATE to ${label} refused 23514 (claims_deductible_amount_range), row stays NULL: ${r.line}`);
+}
+r = await as(db, 'service_role', null, `UPDATE public.claims SET deductible_amount = 25000 WHERE id='${cF}'`);
+check(r.ok && await ded(db, cF) === '25000.00', 'service_role UPDATE to exactly 25000 accepted: ' + r.line);
+r = await as(db, 'service_role', null, `UPDATE public.claims SET deductible_amount = NULL WHERE id='${cF}'`);
+check(r.ok && await ded(db, cF) === null, 'service_role UPDATE to NULL still accepted (NULL is allowed; a re-parse that finds none): ' + r.line);
+r = await as(db, 'service_role', null, `INSERT INTO public.claims(user_id, is_test, deductible_amount) VALUES ('${OWNER}', true, 99999999.99)`);
+check(!r.ok && r.code === '23514', 'service_role INSERT of 99999999.99 refused 23514: ' + r.line);
+r = await as(db, 'authenticated', OWNER, `UPDATE public.claims SET deductible_amount = 99999999.99 WHERE id='${cF}'`, 'admin@example.invalid');
+check(!r.ok && r.code === '23514', 'an admin cannot leave an out-of-range value either (the CHECK is not a client-role rule): ' + r.line);
+try { await db.query(`UPDATE public.claims SET deductible_amount = 99999999.99 WHERE id='${cF}'`); check(false, 'owner-level (postgres) UPDATE to 99999999.99 should be refused'); } catch (e) { check(e.code === '23514', 'the table owner session is refused too (' + e.code + ')'); }
+check((await db.query(`SELECT pg_get_constraintdef(oid) d FROM pg_constraint WHERE conname='claims_deductible_amount_range' AND conrelid='public.claims'::regclass AND convalidated`)).rows[0]?.d.includes('25000'), 'the constraint exists, is validated and states 25000');
 console.log('--- privileged callers');
 r = await as(db, 'service_role', null, `UPDATE public.claims SET deductible_amount = 1234.56 WHERE id='${cA}'`);
 check(r.ok && /rows=1/.test(r.line) && await ded(db, cA) === '1234.56', 'service_role direct UPDATE accepted (parse-loss-sheet path), even over a set value: ' + r.line + ' -> ' + await ded(db, cA));
@@ -188,17 +209,37 @@ check(!/set_config|current_setting|bypass/i.test(src), 'neither function reads o
 r = await as(db, 'authenticated', OWNER, `SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true), public.is_admin_email() AS set_claim_deductible`);
 console.log('INFO  a session that can already run arbitrary SQL could forge request.jwt.claims; PostgREST sets that setting itself from the verified JWT and a browser cannot run SQL. This is the same trust every existing claims guard (#2710, #3939, #2491, #2626) places in auth.role(); not new here. (' + r.line + ')');
 
+console.log('--- re-arm path after a re-parse (known, left as a follow-up: who decides is the CEO)');
+{
+  const c = await claimWith(db);
+  const a1 = await as(db, 'authenticated', OWNER, RPC(c, 1000));
+  await as(db, 'service_role', null, `UPDATE public.claims SET deductible_amount = NULL WHERE id='${c}'`);
+  const a2 = await as(db, 'authenticated', OWNER, RPC(c, 20000));
+  console.log(`INFO  owner sets 1000 (${a1.ok}); a service_role re-parse writes NULL; owner sets 20000 again (${a2.ok}, row ${await ded(db, c)}). Still within the cap and still capped by the CHECK; whether a re-parse may replace a typed value is a product rule, not in this PR.`);
+}
+// ---------- fail closed: a pre-existing violating row stops the migration and nothing is created ----------
+console.log('=== fail-closed: forward applied to a database that already holds a violating row ===');
+{
+  const bad = await fresh();
+  await bad.exec(`INSERT INTO public.claims(user_id, is_test, deductible_amount) VALUES ('${OWNER}', true, 99999999.99)`);
+  let err = null; try { await bad.exec(FWD); } catch (e) { err = e; }
+  try { await bad.exec('ROLLBACK'); } catch { /* no open transaction */ }
+  check(err && err.code === 'P0A82' && /not in \(0, 25000\]/.test(err.message), 'the forward file raises P0A82 and names the problem: ' + (err ? err.code + ' ' + err.message.slice(0, 100) : 'NO ERROR'));
+  check((await bad.query(`SELECT to_regprocedure('public.set_claim_deductible(uuid,numeric)') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='claims_deductible_amount_range') AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='claims_guard_deductible_amount') p`)).rows[0].p, 'nothing was created: no function, no trigger, no constraint (the whole migration is one transaction)');
+}
+
 // ---------- PHASE 3: FORWARD TWICE ----------
 console.log('=== PHASE 3: forward file applied a second time (idempotent) ===');
 await db.exec(FWD);
 check((await db.query(`SELECT count(*)::int n FROM pg_trigger WHERE tgname='claims_guard_deductible_amount' AND NOT tgisinternal`)).rows[0].n === 1, 'exactly one claims_guard_deductible_amount trigger after a second apply');
+check((await db.query(`SELECT count(*)::int n FROM pg_constraint WHERE conname='claims_deductible_amount_range' AND conrelid='public.claims'::regclass`)).rows[0].n === 1, 'exactly one claims_deductible_amount_range constraint after a second apply');
 r = await as(db, 'authenticated', OWNER, RPC(await claimWith(db), 3000));
 check(r.ok, 'the RPC still works after the second apply: ' + r.line);
 
 // ---------- PHASE 4: ROLLBACK ----------
 console.log('=== PHASE 4: rollback file applied ===');
 await db.exec(RB);
-check((await db.query(`SELECT to_regprocedure('public.set_claim_deductible(uuid,numeric)') IS NULL AND to_regprocedure('public.claims_guard_deductible_amount()') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='claims_guard_deductible_amount') p`)).rows[0].p, 'function, trigger function and trigger are gone');
+check((await db.query(`SELECT to_regprocedure('public.set_claim_deductible(uuid,numeric)') IS NULL AND to_regprocedure('public.claims_guard_deductible_amount()') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='claims_guard_deductible_amount') AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='claims_deductible_amount_range') p`)).rows[0].p, 'function, trigger function, trigger and CHECK constraint are gone');
 check((await db.query(`SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='claims_guard_money_columns') p`)).rows[0].p, 'the PR #3939 trigger is untouched by the rollback');
 for (const l of await directWrites(db)) { after.push(l); console.log('      ' + l); }
 check(JSON.stringify(before) === JSON.stringify(after), 'after rollback the direct-write behaviour equals the BEFORE phase line for line (owner writes accepted again)');

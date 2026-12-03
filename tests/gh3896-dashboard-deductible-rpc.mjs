@@ -53,7 +53,7 @@ vm.runInContext(['const DEDUCTIBLE_MAX_USD = ' + capPage[1] + ';',
   fnBody(page, /function deductibleSaveErrorText\(/, 'deductibleSaveErrorText')].join('\n'), ctx);
 const NUM = 'Enter your deductible as a dollar amount.';
 const OVER = 'Enter a deductible of $25,000 or less.';
-const SET = 'Your deductible is already saved and can’t be changed here.';
+const SET = 'Your deductible is already saved.';
 const GEN = 'Failed to save your deductible. Please try again.';
 const prob = (v) => vm.runInContext('deductibleInputProblem(' + JSON.stringify(v) + ')', ctx);
 for (const good of ['2500', '2500.5', '2500.50', '0.01', '25000', '25000.00', '.5', ' 1000 ']) assert.equal(prob(good), null, good);
@@ -77,7 +77,7 @@ assert.match(page, /placeholder="0\.00"\$\{lockedAttr\}>/);
 ok('the claim-details edit form disables the Deductible Amount input once a value is recorded');
 
 // 6. the customer-visible strings are exactly the listed ones
-for (const s of [NUM, OVER, GEN]) assert.ok(page.includes(s) || page.includes(s.replace('’', '\\u2019')), s);
-assert.ok(page.includes('Your deductible is already saved and can\\u2019t be changed here.'));
+for (const s of [NUM, OVER, GEN, SET]) assert.ok(page.includes(s), s);
+assert.ok(!/can.t be changed here|can\\u2019t be changed/.test(page), 'the retired wording (implies a customer route that does not exist) is gone');
 ok('the new strings are on the page verbatim');
 console.log('PASS ' + n);

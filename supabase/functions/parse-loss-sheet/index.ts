@@ -29,6 +29,7 @@
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.114.0";
+import { sanitizeParsedDeductible } from "./deductible-range.ts"; // gh-3896
 import { checkRowsWritten, zeroRowWriteMessage } from "../_shared/zero-row-update-guard.ts"; // gh-2105 batch 13 (remaining sites)
 import { detectEstimateKind, isFileRejection } from "./estimate-kind.ts";
 
@@ -527,7 +528,11 @@ serve(async (req) => {
     // DocuSign "Insurance Co" / "DEDUCTIBLE:" anchors fill on the contract.
     // carrier_name and the numeric deductible are NOT PII (claim_number/policy #
     // stay redacted by the prompt above and are intentionally left untouched).
-    const deductibleAmount = parsed.summary?.deductible ?? null;
+    // gh-3896 (REVIEW 7393120625 F1): the column carries CHECK claims_deductible_amount_range (NULL, or > 0 and <= 25000, the owner's ceiling, #3959 comment
+    // 7391579333). A parsed value outside it is written as NULL (the dashboard then asks the homeowner), so the CHECK can never fail the RCV/ACV/summary write.
+    const parsedDeductible = sanitizeParsedDeductible(parsed.summary?.deductible ?? null);
+    const deductibleAmount = parsedDeductible.value;
+    if (parsedDeductible.warning) console.warn(`[${FUNCTION_NAME}] gh-3896 claim ${claim_id}: ${parsedDeductible.warning}`);
     const carrierName = parsed.carrier_name ?? null;
 
     const { data: storedRows, error: updateError } = await supabase

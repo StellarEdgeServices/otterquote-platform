@@ -5,9 +5,11 @@
 -- DO NOT RUN FROM THIS DIRECTORY -- see supabase/migrations_drafts/README.md
 --
 -- gh-3896 (MONEY PATH): claims.deductible_amount can be set by a claim owner ONLY through public.set_claim_deductible(), once, within a
--- fixed cap. A browser session can no longer INSERT or UPDATE the column directly.
+-- fixed cap. A browser session can no longer INSERT or UPDATE the column directly. And, for EVERY writer including service_role, the column
+-- itself refuses a value that is not NULL or in (0, 25000] (CHECK claims_deductible_amount_range; REVIEW 7393120625 finding F1).
 -- Tier: 3B (new SECURITY DEFINER function and new trigger on a money-path table). NOT APPLIED by the authoring session or by CI.
--- R-097 notice applies. R177-NEEDED. It must go live TOGETHER WITH the dashboard.html change in the same PR: see the DEPLOY ORDER in the PR body.
+-- R-097 notice applies and its window must close BEFORE the apply (tier 3B, NOT protective-only: reviewer's tier comment 7393122370). R177-NEEDED.
+-- It must go live together with the dashboard.html change AND the parse-loss-sheet and create-payment-intent changes in the same PR: see the DEPLOY ORDER in the PR body.
 -- Rollback: supabase/migrations_rollbacks/gh3896_claims_deductible_amount_rpc_guard_rollback.sql
 -- Pre-flight: supabase/migrations_rollbacks/gh3896_claims_deductible_amount_rpc_guard_pre-flight.md
 -- Proof (PGlite): supabase/tests/gh3896_deductible_rpc_proof.mjs
@@ -18,7 +20,9 @@
 -- open because dashboard.html saveDeferredDeductible() (gh-3136) legitimately writes it as the homeowner's own session.
 --
 -- Writers of claims.deductible_amount on main (repo grep, 2026-12-03):
---   * supabase/functions/parse-loss-sheet/index.ts: service-role client, UPDATE of the parsed deductible. Unaffected (service_role).
+--   * supabase/functions/parse-loss-sheet/index.ts: service-role client, UPDATE of the parsed deductible. A homeowner drives it (the dashboard
+--     invokes the function with the owner's login after an estimate upload), so it is the second path to the column: this PR makes the function
+--     write NULL for an out-of-range parsed value, and the CHECK below refuses one from any writer.
 --   * dashboard.html saveDeferredDeductible(): the authenticated owner, direct UPDATE. MOVED to the RPC by this PR.
 --   * dashboard.html saveClaimInfo(): the "Deductible Amount" field of the claim-details edit form went out in a generic UPDATE built from
 --     FormData. Also MOVED to the RPC by this PR (the field becomes read-only once a value is recorded).
@@ -49,16 +53,25 @@
 -- authenticated and anon are members of no role, and there is no GUC or argument that makes the function or the trigger skip a check. The
 -- proof (supabase/tests/gh3896_deductible_rpc_proof.mjs) attempts SET ROLE postgres as the owner and is refused.
 --
--- The cap. c_max_deductible below is the ONE place the number lives (dashboard.html carries a matching DEDUCTIBLE_MAX_USD for client-side
--- validation; the static tests fail if the two differ). Changing it is a CREATE OR REPLACE of this function, nothing else.
+-- The cap. c_max_deductible below is the named constant (dashboard.html carries a matching DEDUCTIBLE_MAX_USD and parse-loss-sheet a matching
+-- MAX_DEDUCTIBLE_USD; create-payment-intent a matching MAX_DEDUCTIBLE_CENTS = 100 x the cap). SQL has no shared constant between a function body and a
+-- table CHECK without adding a callable function that every client write would need EXECUTE on, so the number is written in this one file in exactly
+-- three places (the constant, the pre-check and the CHECK, adjacent in the file) and gh3896-deductible-rpc-static.test.ts fails if any of the three, or
+-- the page, parse-loss-sheet or create-payment-intent copy, differs. Raising the cap later: CREATE OR REPLACE the function and replace the constraint.
+--
+-- The CHECK (claims_deductible_amount_range): deductible_amount IS NULL OR (deductible_amount > 0 AND deductible_amount <= 25000). It binds service_role,
+-- admins and owner-level sessions too, so no writer (parse-loss-sheet, a person with SQL) can leave an uncapped or non-positive value for
+-- create-payment-intent to charge. Fail closed: a pre-check raises (P0A82) if any existing row would violate it, and ADD CONSTRAINT validates every row.
+-- Production read 2026-12-03T21:53:38Z: 48 claims, 1 with a deductible, max 1000.00, 0 rows would violate.
 --
 -- ORDER. Separate function and trigger from claims_guard_money_columns (PR #3939), claims_guard_fee_stripe_columns (PR #3892),
 -- claims_guard_platform_fee_charged, claims_guard_award_columns and the rest; no shared object, so it applies before or after any of them
 -- and its rollback drops only its own three objects. (The trigger name sorts after claims_guard_bid_open and before claims_guard_fee_stripe_columns;
 -- none of them reads or writes deductible_amount.)
 --
--- Not changed: any existing function or trigger, any policy, any column grant, any data.
--- Idempotent: CREATE OR REPLACE FUNCTION; DROP TRIGGER IF EXISTS before CREATE TRIGGER; REVOKE/GRANT are repeatable.
+-- Not changed: any existing function or trigger, any policy, any column grant, any data. Adds one CHECK constraint (ACCESS EXCLUSIVE lock for the
+-- validation scan of a 48-row table, bounded by lock_timeout 5s).
+-- Idempotent: CREATE OR REPLACE FUNCTION; DROP TRIGGER IF EXISTS before CREATE TRIGGER; DROP CONSTRAINT IF EXISTS before ADD CONSTRAINT; REVOKE/GRANT are repeatable.
 
 BEGIN;
 
@@ -170,5 +183,25 @@ DROP TRIGGER IF EXISTS claims_guard_deductible_amount ON public.claims;
 CREATE TRIGGER claims_guard_deductible_amount
   BEFORE INSERT OR UPDATE OF deductible_amount ON public.claims
   FOR EACH ROW EXECUTE FUNCTION public.claims_guard_deductible_amount();
+
+-- The column CHECK. Same number as c_max_deductible above (25000, owner answer #3959 comment 7391579333).
+DO $chk$
+DECLARE
+  v_bad integer;
+BEGIN
+  SELECT count(*) INTO v_bad FROM public.claims
+   WHERE deductible_amount IS NOT NULL AND NOT (deductible_amount > 0 AND deductible_amount <= 25000);
+  IF v_bad > 0 THEN
+    RAISE EXCEPTION 'gh3896: % claims row(s) hold a deductible_amount that is not in (0, 25000]; the CHECK would refuse them. Decide those rows first; nothing was changed', v_bad
+      USING ERRCODE = 'P0A82';
+  END IF;
+END
+$chk$;
+
+ALTER TABLE public.claims DROP CONSTRAINT IF EXISTS claims_deductible_amount_range;
+ALTER TABLE public.claims ADD CONSTRAINT claims_deductible_amount_range
+  CHECK (deductible_amount IS NULL OR (deductible_amount > 0 AND deductible_amount <= 25000));
+COMMENT ON CONSTRAINT claims_deductible_amount_range ON public.claims IS
+  'gh-3896: deductible_amount is NULL or greater than 0 and at most 25000 (owner answer, #3959 comment 7391579333: "$25,000 (Recommended)"), for every writer. Keep equal to c_max_deductible in set_claim_deductible().';
 
 COMMIT;
