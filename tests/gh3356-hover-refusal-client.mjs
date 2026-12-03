@@ -157,6 +157,9 @@ function makePage({ confirmResult, confirmSrcOverride, purchaseSrcOverride, orde
     initHoverStripe() {}, fireMeasurementPurchase: (pi) => { fired.push(pi.id); return Promise.resolve(true); },
     currentClaim: { id: 'c1' }, MEASUREMENT_PRODUCT_CODE: 'roof_basic', console: { warn() {}, log() {}, error() {} },
     showMessage() {}, showMeasurementRefusal() {},
+    // gh-3911: the static page's purchase function returns at once unless the measurement charge flag is exactly true; this harness tests the
+    // flag-ON card flow, so it sets it. (The paused behaviour is tested in tests/gh3911-pause-static-measurement.mjs.)
+    CONFIG: { MEASUREMENT_CHARGE_ENABLED: true },
   };
   vm.createContext(ctx);
   vm.runInContext([stateVars, staleVar, stateFn, outcomeFn, confirmSrcOverride ?? confirmSrc, purchaseSrcOverride ?? purchaseSrc].join('\n') + '\n;globalThis.__confirm = confirmHoverPayment; globalThis.__purchase = purchaseHover;', ctx);

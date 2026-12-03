@@ -52,6 +52,12 @@ Nine more versions were filed on 2026-10-21 (CTO RUN 75, #1438 STATE 6304092630)
 |---|---|---|---|---|
 | `gh2710_claims_fee_stripe_columns_guard` | forward (rollback and pre-flight in `supabase/migrations_rollbacks/`, the throwaway-Postgres proof and runner in `supabase/tests/`) | NOT APPLIED | drafted 2026-10-14 under #2710 (R-177 SIGNED condition (4) on PR #2704, comment 6155920082); the follow-up to `gh2491_claims_platform_fee_charged_guard`: a separate trigger, `claims_guard_fee_stripe_columns`, that refuses client writes (42501) to `platform_fee_stripe_id` and `platform_fee_amount`, the columns `stripe-webhook` routes a dispute by. Shares no object with gh2491, gh2626, gh2519 or gh2564, so it applies and rolls back in any order relative to them (the runner proves four orders). Tier 3B, R-097 24-hour notice before apply, R177-NEEDED | none |
 
+## Added 2026-12-02 (gh-3896, the `claims` money-column write guard): 1 file here (rollback and pre-flight in `supabase/migrations_rollbacks/`), not counted in the tables above
+
+| set | files | status | evidence | repo copy |
+|---|---|---|---|---|
+| `gh3896_claims_money_columns_guard` | forward (rollback and pre-flight in `supabase/migrations_rollbacks/`, the proof SQL, its runner and a static test in `supabase/tests/` and `supabase/functions/_shared/`) | NOT APPLIED | drafted 2026-12-02 under #3896 (follow-up to #2710 / PR #3892, Ben's ruling on exec thread #3929); a separate trigger, `claims_guard_money_columns`, that refuses client writes (42501) to `deductible_stripe_id`, `signed_contract_price`, `live_charge_authorized_at` and `live_charge_authorized_by`. `deductible_amount` is HELD (legitimate client writer in dashboard.html, ruling pending). Shares no object with gh2710, gh2491, gh2626, gh2519 or gh2564. Proof SQL UNEXECUTED (no psql on the authoring host). Tier 3B, R-097 24-hour notice before apply, R177-NEEDED | none |
+
 ## Added 2026-10-15 (gh-2559 fee leg, D-386): forward, rollback and pre-flight here, the proof in `supabase/tests/`; not counted in the tables above
 
 | set | files | status | evidence | repo copy |
@@ -203,6 +209,12 @@ Replay path (review of PR #3479, comment 6670233265): `gh3239_partner_agreement_
 | set | files | status | evidence | repo copy |
 |---|---|---|---|---|
 | `gh3783_claims_refuse_windows_trade` | forward, rollback, pre-flight | APPLIED (ledger `20261119210401`; #3783 comment 7022312112) | drafted under #3783 (CEO RUN 153, b3783); read-only production SELECT the same day: 43 claims, 0 with a windows trade, 0 with `windows_bid_released_at`. Trigger refusing a windows trade or release stamp (23514). Tier 3B, R-097 24-hour notice before apply; publish PR #3781 and deploy PR #3784 code first; proof `supabase/tests/gh3783_claims_refuse_windows_trade_proof_run.sh` | `supabase/migrations/20261119210401_gh3783_claims_refuse_windows_trade.sql` |
+
+## Added 2026-11-19 (gh-3816): 1 forward file here (rollback and pre-flight in `supabase/migrations_rollbacks/`, proof and runner in `supabase/tests/`)
+
+| set | files | status | evidence | repo copy |
+|---|---|---|---|---|
+| `gh3816_notify_admin_new_contractor_body` | forward (rollback and pre-flight in `supabase/migrations_rollbacks/`, proof and runner in `supabase/tests/`) | NOT APPLIED | drafted 2026-11-19 under #3816 (CEO RUN 155, worker fx3816); read-only production SELECT the same day: `notify_admin_new_contractor()` passes a `::text::bytea` body to `net.http_post`, pg_net 0.20.0 has only a jsonb overload, so the call has failed on every signup since 2026-06-02 (swallowed). Fix: jsonb body; handler additionally writes a `platform_alerts_log` row (behaviour addition, flagged in the file). Tier 3B (replaces a function that causes an email), R-097 24-hour notice before apply; proof `supabase/tests/gh3816_notify_admin_new_contractor_body_proof_run.sh` (33 assertions) | none |
 
 ## Added 2026-12-02 (gh-3895, ten SECURITY DEFINER functions executable by anon): 1 forward file here, the rollback in `supabase/migrations_rollbacks/`, the audit in `docs/security/gh3895-anon-definer-audit.md`, the static test in `supabase/functions/_shared/gh3895-revoke-anon-definer-draft.test.ts`, the local proof in `supabase/tests/gh3895_contractor_directory_acl_proof.sh`; not counted in the tables above
 
