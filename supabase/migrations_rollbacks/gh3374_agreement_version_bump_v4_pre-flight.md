@@ -5,7 +5,7 @@ Proof: `supabase/tests/gh3374_agreement_version_bump_v4_proof.sql` (runner `..._
 
 ## What the change does
 Updates the single row of `public.agreement_version_current` from `v3-2026-11` to `v4-2026-11`. `accept_cpa()` already reads that row, so the next FIRST acceptance is stamped `v4-2026-11`. Rows touched: 1. No backfill: contractors already stamped keep their value. Money: none.
-Consent: the label records the legal texts in force when the contractor accepted (Dustin, "3812 a", #3812 comment 7102237550; also 7102237024). This changes the label future acceptances are recorded under, not any consent wording and not any existing record. The label string and the apply were Dustin's word: "3374 GO label v4-2026-11 now" (#3374 comment 7086766202) and "GO." (#3812 comment 7359028629).
+Consent: the label records the legal texts in force when the contractor accepted (Dustin, "3812 a", #3812 comment 7102237550; also #3374 comment 7102237024). This changes the label future acceptances are recorded under, not any consent wording and not any existing record. The label string and the apply were Dustin's word: "3374 GO label v4-2026-11 now" (#3374 comment 7086766202) and "GO." (#3812 comment 7356271479).
 
 ## Why (scope, #3374 comment 6993956936)
 The label covers the Terms as well as the Agreement. Visible Terms/Privacy text merged since the v3-2026-11 bump (2026-11-05): #3713 Terms 15.5 (2026-11-18), #3794 Terms 8.5 (2026-11-19T12:36:14Z), #3718 Privacy 14 (2026-11-19T12:40:38Z). One bump batches them.
