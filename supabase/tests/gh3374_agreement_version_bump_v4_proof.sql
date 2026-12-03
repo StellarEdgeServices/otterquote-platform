@@ -2,7 +2,7 @@
 -- ONE transaction that ends in ROLLBACK; nothing commits. Base = gh3073_throwaway_schema.sql (gh-2995 + gh-3073 forward + the first gh-3374 bump applied by the runner, so the row starts at v3-2026-11).
 -- The forward and rollback files are executed from their real paths (psql backtick-cat into a string, run through pg_temp.try_as), so the proof exercises the exact bytes.
 -- NEGATIVE CONTROL: step A shows TODAY'S behaviour (before the bump) on the same fixture: a first acceptance is stamped v3-2026-11 (the label of the text before the Terms 8.5/15.5 and Privacy 14 changes).
--- Usage: PGHOST=... PGUSER=postgres bash supabase/tests/gh3374_agreement_version_bump_proof_run.sh
+-- Usage: PGHOST=... PGUSER=postgres bash supabase/tests/gh3374_agreement_version_bump_v4_proof_run.sh
 \set ON_ERROR_STOP on
 \set fwd `cat supabase/migrations_drafts/gh3374_agreement_version_bump_v4.sql`
 \set rb `cat supabase/migrations_rollbacks/gh3374_agreement_version_bump_v4_rollback.sql`
