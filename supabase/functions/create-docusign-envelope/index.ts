@@ -26,6 +26,8 @@ import {
 // instead of the pointer just vanishing into a zero-row no-op.
 import { checkRowsWritten, zeroRowWriteMessage } from "../_shared/zero-row-update-guard.ts";
 import { redactSowTextOrRefuse, RedactionUnavailableError } from "../_shared/homeowner-text-redact.ts";
+// gh-1413: roof image on Exhibit A, dark behind ROOF_IMAGE_ENABLED (see roof-image-exhibit.ts for the access rules).
+import { loadRoofImageForExhibit, mayEmbedRoofImage, roofImageExhibitEnabled, ROOF_IMAGE_BUCKET } from "./roof-image-exhibit.ts";
 import { shouldSuppressAnalyticsDispatch } from "../_shared/synthetic-traffic.ts";
 // gh-1314: refuse a labeled sign/init/date tag BEFORE /v1/document/send (BoldSign builds it silently-broken).
 import { LabeledSignTagError, preflightTemplateTags } from "./tag-preflight.ts";
@@ -735,7 +737,7 @@ function sowSidingOnBid(declarations, va, perTradeBreakdown) {
   return Array.isArray(q) && q.some((t) => String(t).toLowerCase() === "siding");
 }
 function generateRetailScopeOfWorkPdf(params) {
-  const { homeownerName, contractorName, propertyAddress, claimId, trades, contractPrice, estimatedStartDate, valueAdds, declarations, bidBrand, deckingPricePerSheet, fullRedeckPrice, messageToHomeowner, homeownerNotes, projectConfirmation, measurements, contractDate, fundingType, pitchBands, twoStoryAdder, insurance, warrantySnapshot, workmanshipWarrantyYears, perTradeBreakdown } = params;
+  const { homeownerName, contractorName, propertyAddress, claimId, trades, contractPrice, estimatedStartDate, valueAdds, declarations, bidBrand, deckingPricePerSheet, fullRedeckPrice, messageToHomeowner, homeownerNotes, projectConfirmation, measurements, contractDate, fundingType, pitchBands, twoStoryAdder, insurance, warrantySnapshot, workmanshipWarrantyYears, perTradeBreakdown , roofImage} = params;
   const va = valueAdds || {};
   // [gh-3751] On a roofing+siding claim, siding is named (Trade(s) line, SIDING heading, scope line) only when the bid carries it. Single-trade claims unchanged.
   const sowMultiRS = (trades || []).some((t) => t.toLowerCase().includes("roof")) && (trades || []).some((t) => t.toLowerCase().includes("siding"));
@@ -1801,6 +1803,20 @@ function generateRetailScopeOfWorkPdf(params) {
   // (handleContractorSign), which always sends contractor as signer 1 and
   // homeowner as signer 2 — safe to hardcode here, unlike the compliance
   // addendum which has two callers with opposite orders.
+  // [gh-1413] Roof image (only when the caller passes one: flag ON, fee collected, valid stored JPEG). Text added: the credit line only.
+  let roofImagePage = -1, roofImageObjW = 0, roofImageObjH = 0;
+  if (roofImage && roofImage.bytes && roofImage.width > 0 && roofImage.height > 0) {
+    const roofImageScale = Math.min(300 / roofImage.width, 300 / roofImage.height, 1); // capped at 300 x 300 pt so a tall image cannot leave the page
+    roofImageObjW = Math.round(roofImage.width * roofImageScale);
+    roofImageObjH = Math.round(roofImage.height * roofImageScale);
+    ensure(roofImageObjH + 34);
+    y -= roofImageObjH + 6;
+    contentLines.push(`q ${roofImageObjW} 0 0 ${roofImageObjH} ${LEFT_X} ${y} cm /Im1 Do Q`);
+    roofImagePage = pages.length; // index this page will have once finalized
+    y -= 12;
+    addText(LEFT_X, y, 8, "F1", roofImage.caption);
+    y -= 6;
+  }
   ensure(46);
   y -= 18;
   hLine(y + 4);
@@ -1832,6 +1848,7 @@ function generateRetailScopeOfWorkPdf(params) {
   function pdfWrite(s) { pdfLines.push(s); byteOffset += s.length + 1; }
   function pdfStartObj(n) { pdfObjects[n] = byteOffset; pdfWrite(`${n} 0 obj`); }
   pdfWrite("%PDF-1.4");
+  const roofImgObjNum = roofImagePage >= 0 ? 4 + 2 * N + 1 : 0; // [gh-1413] image XObject follows the last page's contents object
   // obj 1: Catalog, obj 2: Pages, obj 3: F1, obj 4: F2, then per page:
   // Page obj = 5 + 2*i, Contents obj = 6 + 2*i.
   pdfStartObj(1);
@@ -1853,7 +1870,7 @@ function generateRetailScopeOfWorkPdf(params) {
     const contentsNum = 6 + 2 * i;
     const stream = pages[i].join("\n");
     pdfStartObj(pageNum);
-    pdfWrite(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Contents ${contentsNum} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`);
+    pdfWrite(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Contents ${contentsNum} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${i === roofImagePage ? ` /XObject << /Im1 ${roofImgObjNum} 0 R >>` : ""} >> >>`);
     pdfWrite("endobj");
     pdfStartObj(contentsNum);
     pdfWrite(`<< /Length ${stream.length} >>`);
@@ -1862,7 +1879,18 @@ function generateRetailScopeOfWorkPdf(params) {
     pdfWrite("endstream");
     pdfWrite("endobj");
   }
-  const totalObjects = 4 + 2 * N;
+  if (roofImgObjNum) {
+    // [gh-1413] JPEG passes through untouched (DCTDecode). Bytes are written as a latin1 string so the hand-rolled offsets stay exact.
+    pdfStartObj(roofImgObjNum);
+    pdfWrite(`<< /Type /XObject /Subtype /Image /Width ${roofImage.width} /Height ${roofImage.height} /ColorSpace ${roofImage.components === 1 ? "/DeviceGray" : "/DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode /Length ${roofImage.bytes.length} >>`);
+    pdfWrite("stream");
+    let bin = "";
+    for (let k = 0; k < roofImage.bytes.length; k += 8192) bin += String.fromCharCode(...roofImage.bytes.subarray(k, k + 8192));
+    pdfWrite(bin);
+    pdfWrite("endstream");
+    pdfWrite("endobj");
+  }
+  const totalObjects = 4 + 2 * N + (roofImgObjNum ? 1 : 0);
   const xrefOffset = byteOffset;
   pdfWrite("xref");
   pdfWrite(`0 ${totalObjects + 1}`);
@@ -1875,6 +1903,12 @@ function generateRetailScopeOfWorkPdf(params) {
   pdfWrite("startxref");
   pdfWrite(String(xrefOffset));
   pdfWrite("%%EOF");
+  if (roofImgObjNum) {
+    const joined = pdfLines.join("\n");
+    const out = new Uint8Array(joined.length);
+    for (let k = 0; k < joined.length; k++) out[k] = joined.charCodeAt(k) & 0xff;
+    return base64EncodeBinary(out);
+  }
   return base64EncodeBinary(new TextEncoder().encode(pdfLines.join("\n")));
 }
 
@@ -2392,7 +2426,28 @@ async function handleContractorSign(supabase, requestBody, corsHeaders) {
           exclusions: redactSowTextOrRefuse(claimData.project_confirmation.exclusions ?? null, d390FeeCollected)
         }
         : null;
+      // [gh-1413] Dark: null unless ROOF_IMAGE_ENABLED === "true" AND ROOF_IMAGE_IN_CONTRACT_ENABLED === "true" (its own flag: contractor exposure is undecided under D-386)
+      // AND the fee is collected AND the caller is the selected contractor AND the stored image matches the claim's current address. Any failure or stall = no image.
+      const roofImageForPdf = mayEmbedRoofImage({
+        enabled: roofImageExhibitEnabled(Deno.env.get("ROOF_IMAGE_ENABLED")),
+        inContractEnabled: roofImageExhibitEnabled(Deno.env.get("ROOF_IMAGE_IN_CONTRACT_ENABLED")),
+        feeCollected: d390FeeCollected,
+        callerIsSelectedContractor: !!claimData?.selected_contractor_id && claimData.selected_contractor_id === contractor_id,
+      })
+        ? await loadRoofImageForExhibit(claimData, {
+          list: async (cid) => {
+            const { data, error } = await supabase.storage.from(ROOF_IMAGE_BUCKET).list(cid);
+            if (error) throw new Error(error.message);
+            return (data ?? []).map((o) => o.name);
+          },
+          download: async (path) => {
+            const { data, error } = await supabase.storage.from(ROOF_IMAGE_BUCKET).download(path);
+            return error || !data ? null : new Uint8Array(await data.arrayBuffer());
+          },
+        })
+        : null;
       scopeOfWorkBase64 = generateRetailScopeOfWorkPdf({
+        roofImage: roofImageForPdf,
         homeownerName,
         contractorName,
         propertyAddress: claimData?.property_address || autoFields.customer_address || "",
@@ -2526,9 +2581,12 @@ async function handleContractorSign(supabase, requestBody, corsHeaders) {
   // first became unreachable. That is exactly how 32e83466 was stranded.
   // Recording first makes the resume lookup authoritative even on a partial
   // failure: the signer retries and lands back on the same document.
+  // gh-3867: a request-supplied quote_id must belong to THIS claim and THIS contractor, otherwise the
+  // update matches zero rows (and takes the existing zero-row alert path) instead of overwriting another
+  // claim's quote pointer.
   const quoteUpdateFilter = quote_id ? supabase.from("quotes").update({
     docusign_envelope_id: envelopeId
-  }).eq("id", quote_id).select("id") : supabase.from("quotes").update({
+  }).eq("id", quote_id).eq("claim_id", claim_id).eq("contractor_id", contractor_id).select("id") : supabase.from("quotes").update({
     docusign_envelope_id: envelopeId
   }).eq("claim_id", claim_id).eq("contractor_id", contractor_id).select("id");
   const { error: quoteUpdateError, data: quoteUpdateRows } = await quoteUpdateFilter;
@@ -2805,6 +2863,8 @@ async function handleLegacyFlow(supabase, requestBody, corsHeaders) {
   // unreachable for a retired type even if a future caller reaches handleLegacyFlow directly.
   const retiredLegacy = retiredEnvelopeRefusal(document_type, corsHeaders);
   if (retiredLegacy) return retiredLegacy;
+  // gh-3867: defence in depth for the `contract` refusal in serve().
+  if (document_type === "contract") return colorRefusal(410, "contract_envelope_retired", corsHeaders);
   // gh-2105 (review 6325420063 item 2): the colour addendum is signed by the contractor the
   // homeowner SELECTED, never one the caller names. With one document per claim a wrong
   // counter-signer would stay on that claim for good, so the check runs before the resume and
@@ -3342,6 +3402,14 @@ serve(async (req)=>{
       console.warn(`[${FN_NAME}] refused retired document_type=${document_type} (D-407, 410)`);
       return retiredResponse;
     }
+    // gh-3867: the legacy `contract` action has no caller in the repo (verified by repo-wide search) and
+    // never checked the contractor against the claim's selected contractor. Refused like a retired
+    // action: before any claim lookup, rate-limit spend or BoldSign call. contractor_sign and
+    // homeowner_sign are unaffected.
+    if (document_type === "contract") {
+      console.warn(`[${FN_NAME}] refused document_type=contract (gh-3867, 410)`);
+      return colorRefusal(410, "contract_envelope_retired", corsHeaders);
+    }
     // ===== CALLER AUTHORIZATION + SERVER-SIDE SIGNER IDENTITY (86e1v6nnh) =====
     // Derive signer name/email from authenticated identity — never trust the request body.
     let verifiedSigner;
@@ -3351,6 +3419,34 @@ serve(async (req)=>{
       if (cErr || !contractorRow) {
         return new Response(JSON.stringify({
           error: "Forbidden: caller is not the contractor for this contractor_id"
+        }), {
+          status: 403,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json"
+          }
+        });
+      }
+      // gh-3867: only the claim's SELECTED contractor may create the contract envelope. This runs
+      // before the envelope lookup, the rate-limit spend and any BoldSign call, so a refused caller
+      // creates and sends nothing. A lookup failure fails closed.
+      const { data: selRow, error: selErr } = await supabase.from("claims").select("selected_contractor_id").eq("id", claim_id).maybeSingle();
+      if (selErr) {
+        console.error(`[${FN_NAME}] contractor_sign selected-contractor lookup failed:`, selErr);
+        return new Response(JSON.stringify({
+          error: "Could not verify the selected contractor for this claim"
+        }), {
+          status: 503,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json"
+          }
+        });
+      }
+      if (!selRow?.selected_contractor_id || selRow.selected_contractor_id !== contractor_id) {
+        console.error(`[${FN_NAME}] contractor_sign refused: contractor ${contractor_id} is not the selected contractor for claim ${claim_id} (gh-3867)`);
+        return new Response(JSON.stringify({
+          error: "Forbidden: contractor is not the selected contractor for this claim"
         }), {
           status: 403,
           headers: {

@@ -4,13 +4,15 @@
 
 Some files here are read by other code and must not be moved without updating the reader: `supabase/functions/docusign-webhook/price-verify.test.ts` reads `gh1314_persist_signed_price.sql` (a Deno test on CI, read allowlist in `.github/workflows/e2e-tests.yml`), and `sql/schema-pending.json` names the same file as the migration that closes five pending `claims` columns.
 
+**Filed copies keep their drafting headers (gh-3324, PR #3850).** Where a set's evidence cell says APPLIED, the file in `supabase/migrations/` is a byte-identical copy of the statement in production's `supabase_migrations.schema_migrations`, so it deliberately keeps its original `NOT APPLIED` and `DO NOT RUN FROM THIS DIRECTORY` header lines: editing them would break the byte match to the applied ledger statement. Read the status in the table, not in the copy's header.
+
 ## Status of the 42 files (17 sets), as of 2026-09-30 (rows gh1314, gh1961 and gh2154 re-measured 2026-10-05T20:57Z, gh-1438 part 4; rows gh2519 and gh2564 added 2026-10-08T00:01:23Z; row gh2310_gap3_referrals_is_test removed 2026-10-08, see below)
 
 Statuses come from measurements recorded on issue #1438 and on PR #2237; this session had no database access and ran no query. "Ledger snapshot" is the 199-row `schema_migrations` list checked in at `supabase/migrations-reconciliation-baseline.json` (queried 2026-09-29T20:55Z, comments 5902170993 and 5902404090). "Compare" is a comment/blank-line/`BEGIN`/`COMMIT`/whitespace-normalised text compare run in this session, not a database check.
 
 | set | files | status | evidence | repo copy |
 |---|---|---|---|---|
-| `c4_contractor_pitch_bands` | forward, rollback, pre-flight | NOT APPLIED | `contractors.pitch_bands` absent: comment 5494221280 (2026-09-01), CLOSE-REVIEW 5850997376 (2026-09-26); not re-measured since | none |
+| `c4_contractor_pitch_bands` | forward, rollback, pre-flight | APPLIED (ledger `20261119122245`; #1315 comment 7009008396) | applied 2026-11-19 (ledger `20261119122245`; #1315 comment 7009008396); the earlier `contractors.pitch_bands` absent measurements (comment 5494221280, 2026-09-01; CLOSE-REVIEW 5850997376, 2026-09-26) predate the apply and are superseded | `supabase/migrations/20261119122245_c4_contractor_pitch_bands.sql` |
 | `c4_contractor_pitch_bands_guard` | forward, rollback | NOT APPLIED | new draft 2026-11-18 under #1315 (REVIEW: PASS 6990176825 finding, HELD 6990289797): pins `contractors.pitch_bands` against client (authenticated) writes with a new `BEFORE INSERT OR UPDATE OF pitch_bands` trigger and adds a loose CHECK shape floor; requires `c4_contractor_pitch_bands` applied first (order gate). No database was read or written; behaviour run on a throwaway Postgres only (PR body). Tier 3B, needs review, R-097 notice and a recorded apply | none |
 | `gh1021_add_paid_state` | forward, rollback, pre-flight | APPLIED | applied as `gh1150_add_paid_state`, ledger version `20260821205432`: comment 5494221280; in ledger snapshot | `supabase/migrations/20260821205432_gh1150_add_paid_state.sql` (same statements); rollback and pre-flight in `supabase/migrations_rollbacks/` under the same version |
 | `gh1026_drop_admin_contractor_last_logins` | forward, rollback, pre-flight | NOT APPLIED | the `DROP VIEW` has not run; the `authenticated` SELECT revoke is already live: comments 5494221280, 5850997376; not re-measured since | none |
@@ -49,6 +51,12 @@ Nine more versions were filed on 2026-10-21 (CTO RUN 75, #1438 STATE 6304092630)
 | set | files | status | evidence | repo copy |
 |---|---|---|---|---|
 | `gh2710_claims_fee_stripe_columns_guard` | forward (rollback and pre-flight in `supabase/migrations_rollbacks/`, the throwaway-Postgres proof and runner in `supabase/tests/`) | NOT APPLIED | drafted 2026-10-14 under #2710 (R-177 SIGNED condition (4) on PR #2704, comment 6155920082); the follow-up to `gh2491_claims_platform_fee_charged_guard`: a separate trigger, `claims_guard_fee_stripe_columns`, that refuses client writes (42501) to `platform_fee_stripe_id` and `platform_fee_amount`, the columns `stripe-webhook` routes a dispute by. Shares no object with gh2491, gh2626, gh2519 or gh2564, so it applies and rolls back in any order relative to them (the runner proves four orders). Tier 3B, R-097 24-hour notice before apply, R177-NEEDED | none |
+
+## Added 2026-12-02 (gh-3896, the `claims` money-column write guard): 1 file here (rollback and pre-flight in `supabase/migrations_rollbacks/`), not counted in the tables above
+
+| set | files | status | evidence | repo copy |
+|---|---|---|---|---|
+| `gh3896_claims_money_columns_guard` | forward (rollback and pre-flight in `supabase/migrations_rollbacks/`, the proof SQL, its runner and a static test in `supabase/tests/` and `supabase/functions/_shared/`) | NOT APPLIED | drafted 2026-12-02 under #3896 (follow-up to #2710 / PR #3892, Ben's ruling on exec thread #3929); a separate trigger, `claims_guard_money_columns`, that refuses client writes (42501) to `deductible_stripe_id`, `signed_contract_price`, `live_charge_authorized_at` and `live_charge_authorized_by`. `deductible_amount` is HELD (legitimate client writer in dashboard.html, ruling pending). Shares no object with gh2710, gh2491, gh2626, gh2519 or gh2564. Proof SQL UNEXECUTED (no psql on the authoring host). Tier 3B, R-097 24-hour notice before apply, R177-NEEDED | none |
 
 ## Added 2026-10-15 (gh-2559 fee leg, D-386): forward, rollback and pre-flight here, the proof in `supabase/tests/`; not counted in the tables above
 
@@ -194,10 +202,16 @@ Replay path (review of PR #3479, comment 6670233265): `gh3239_partner_agreement_
 
 | set | files | status | evidence | repo copy |
 |---|---|---|---|---|
-| `gh2875_contractor_sms_verify_rate_limits` | forward, rollback, pre-flight | NOT APPLIED | drafted 2026-10-23 under #2875 (CTO RUN 77 worker cto77-w2875rl); production read-only 2026-10-23: no `contractor-sms-verify-start` / `-check` row in `rate_limit_config`, `check_rate_limit(text,uuid)` md5 `905e1e53...`. Two `INSERT ... ON CONFLICT DO NOTHING` rows (start 5/10/30, cost 0.0292, cap 10.00; check 10/30/100, no cap). Throwaway-Postgres proof `bash supabase/tests/gh2875_contractor_sms_verify_rate_limits_proof_run.sh` (negative control: with no row the limiter refuses everyone). Additive; applied under the #2875 rollout runbook after review | none |
+| `gh2875_contractor_sms_verify_rate_limits` | forward, rollback, pre-flight | APPLIED (ledger `20261122220309`; #3726 comment 7086622230) | drafted 2026-10-23 under #2875 (CTO RUN 77 worker cto77-w2875rl); production read-only 2026-10-23: no `contractor-sms-verify-start` / `-check` row in `rate_limit_config`, `check_rate_limit(text,uuid)` md5 `905e1e53...`. Two `INSERT ... ON CONFLICT DO NOTHING` rows (start 5/10/30, cost 0.0292, cap 10.00; check 10/30/100, no cap). Throwaway-Postgres proof `bash supabase/tests/gh2875_contractor_sms_verify_rate_limits_proof_run.sh` (negative control: with no row the limiter refuses everyone). Additive; applied under the #2875 rollout runbook after review | `supabase/migrations/20261122220309_gh2875_contractor_sms_verify_rate_limits.sql` |
 
 ## Added 2026-11-16 (gh-3783, D-375): forward, rollback and pre-flight here; not counted in the tables above
 
 | set | files | status | evidence | repo copy |
 |---|---|---|---|---|
-| `gh3783_claims_refuse_windows_trade` | forward, rollback, pre-flight | NOT APPLIED | drafted under #3783 (CEO RUN 153, b3783); read-only production SELECT the same day: 43 claims, 0 with a windows trade, 0 with `windows_bid_released_at`. Trigger refusing a windows trade or release stamp (23514). Tier 3B, R-097 24-hour notice before apply; publish PR #3781 and deploy PR #3784 code first; proof `supabase/tests/gh3783_claims_refuse_windows_trade_proof_run.sh` | none |
+| `gh3783_claims_refuse_windows_trade` | forward, rollback, pre-flight | APPLIED (ledger `20261119210401`; #3783 comment 7022312112) | drafted under #3783 (CEO RUN 153, b3783); read-only production SELECT the same day: 43 claims, 0 with a windows trade, 0 with `windows_bid_released_at`. Trigger refusing a windows trade or release stamp (23514). Tier 3B, R-097 24-hour notice before apply; publish PR #3781 and deploy PR #3784 code first; proof `supabase/tests/gh3783_claims_refuse_windows_trade_proof_run.sh` | `supabase/migrations/20261119210401_gh3783_claims_refuse_windows_trade.sql` |
+
+## Added 2026-11-19 (gh-3816): 1 forward file here (rollback and pre-flight in `supabase/migrations_rollbacks/`, proof and runner in `supabase/tests/`)
+
+| set | files | status | evidence | repo copy |
+|---|---|---|---|---|
+| `gh3816_notify_admin_new_contractor_body` | forward (rollback and pre-flight in `supabase/migrations_rollbacks/`, proof and runner in `supabase/tests/`) | NOT APPLIED | drafted 2026-11-19 under #3816 (CEO RUN 155, worker fx3816); read-only production SELECT the same day: `notify_admin_new_contractor()` passes a `::text::bytea` body to `net.http_post`, pg_net 0.20.0 has only a jsonb overload, so the call has failed on every signup since 2026-06-02 (swallowed). Fix: jsonb body; handler additionally writes a `platform_alerts_log` row (behaviour addition, flagged in the file). Tier 3B (replaces a function that causes an email), R-097 24-hour notice before apply; proof `supabase/tests/gh3816_notify_admin_new_contractor_body_proof_run.sh` (33 assertions) | none |
