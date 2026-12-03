@@ -3,14 +3,15 @@
 # reproduces production's ACLs on the ten anon-executable SECURITY DEFINER functions (read 2026-12-02), and check:
 #   group (a) get_contractors_public / get_contractor_licenses_public: refused for anon after, still callable by authenticated and service_role;
 #   group (b) the other eight: ACL text byte-identical before and after;  rerun-safe;  rollback restores today's exact ACL text;  negative control rolls back.
-# Usage: PGBIN=/usr/lib/postgresql/16/bin PGDATA=/tmp/gh3895pg bash supabase/tests/gh3895_contractor_directory_acl_proof.sh   (run as a non-root OS user)
+# Usage: PGBIN=/usr/lib/postgresql/16/bin bash supabase/tests/gh3895_contractor_directory_acl_proof.sh   (run as a non-root OS user)
 set -euo pipefail
-PGBIN=${PGBIN:-/usr/lib/postgresql/16/bin}; PGDATA=${PGDATA:-/tmp/gh3895pg}; PORT=${PGPORT:-5545}
+PGBIN=${PGBIN:-/usr/lib/postgresql/16/bin}; PORT=${PGPORT:-5545}
+T=$(mktemp -d "${TMPDIR:-/tmp}/gh3895.XXXXXX"); PGDATA=${PGDATA:-$T/pg}   # unique scratch dir per run: no fixed /tmp paths, no stale copies
 cd "$(dirname "$0")/../.."
 F=supabase/migrations_drafts/gh3895_revoke_anon_execute_contractor_directory_rpcs.sql
 R=supabase/migrations_rollbacks/gh3895_revoke_anon_execute_contractor_directory_rpcs_rollback.sql
 rm -rf "$PGDATA"; "$PGBIN/initdb" -D "$PGDATA" -U postgres >/dev/null; "$PGBIN/pg_ctl" -D "$PGDATA" -o "-p $PORT -k $PGDATA" -l "$PGDATA/log" -w start >/dev/null
-trap '"$PGBIN/pg_ctl" -D "$PGDATA" -m immediate stop >/dev/null' EXIT
+trap '"$PGBIN/pg_ctl" -D "$PGDATA" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$T"' EXIT
 P="psql -h $PGDATA -p $PORT -U postgres -X -q -v ON_ERROR_STOP=1"
 $P -c "create database t" >/dev/null; P="$P -d t"
 fail=0; ok(){ echo "PASS $1"; }; ko(){ echo "FAIL $1"; fail=1; }
@@ -59,19 +60,19 @@ reset role;
 SEED
 A=(get_contractors_public get_contractor_licenses_public)
 B=(get_lead_prefill get_referral_agents_public is_admin_email register_partner resolve_partner_slug set_lead_role track_referral_click update_lead_contact)
-acl > /tmp/gh3895_acl0.txt
+acl > $T/gh3895_acl0.txt
 asmig "$F" && ok "forward runs as non-superuser migration role" || ko "forward"
-acl > /tmp/gh3895_acl1.txt
-for n in "${B[@]}"; do [ "$(grep "^$n |" /tmp/gh3895_acl0.txt)" = "$(grep "^$n |" /tmp/gh3895_acl1.txt)" ] && ok "group b unchanged: $n" || ko "group b changed: $n"; done
+acl > $T/gh3895_acl1.txt
+for n in "${B[@]}"; do [ "$(grep "^$n |" $T/gh3895_acl0.txt)" = "$(grep "^$n |" $T/gh3895_acl1.txt)" ] && ok "group b unchanged: $n" || ko "group b changed: $n"; done
 for c in "get_contractors_public()" "get_contractor_licenses_public(array[]::uuid[])"; do
   grep -q "permission denied" <<<"$(call anon "$c")" && ok "anon refused: $c" || ko "anon not refused: $c"
   for r in authenticated service_role; do grep -q "permission denied" <<<"$(call $r "$c")" && ko "$r refused: $c" || ok "$r still callable: $c"; done
 done
-asmig "$F" && acl | diff -q - /tmp/gh3895_acl1.txt >/dev/null && ok "forward is rerun-safe (same ACL text)" || ko "rerun"
-asmig "$R" && acl | diff -q - /tmp/gh3895_acl0.txt >/dev/null && ok "rollback restores today's exact ACL text" || ko "rollback"
-asmig "$R" && acl | diff -q - /tmp/gh3895_acl0.txt >/dev/null && ok "rollback is rerun-safe" || ko "rollback rerun"
-sed '/^REVOKE EXECUTE ON FUNCTION public.get_contractors_public/d' "$F" > /tmp/gh3895_neg.sql
-asmig /tmp/gh3895_neg.sql >/dev/null 2>&1 && ko "negative control did not fail" || { acl | diff -q - /tmp/gh3895_acl0.txt >/dev/null && ok "negative control: assertion fires and the transaction rolls back" || ko "negative control left changes"; }
+asmig "$F" && acl | diff -q - $T/gh3895_acl1.txt >/dev/null && ok "forward is rerun-safe (same ACL text)" || ko "rerun"
+asmig "$R" && acl | diff -q - $T/gh3895_acl0.txt >/dev/null && ok "rollback restores today's exact ACL text" || ko "rollback"
+asmig "$R" && acl | diff -q - $T/gh3895_acl0.txt >/dev/null && ok "rollback is rerun-safe" || ko "rollback rerun"
+sed '/^REVOKE EXECUTE ON FUNCTION public.get_contractors_public/d' "$F" > $T/gh3895_neg.sql
+asmig $T/gh3895_neg.sql >/dev/null 2>&1 && ko "negative control did not fail" || { acl | diff -q - $T/gh3895_acl0.txt >/dev/null && ok "negative control: assertion fires and the transaction rolls back" || ko "negative control left changes"; }
 $P -c "create role supabase_admin nologin" >/dev/null
 out=$( (echo "set role mig;"; echo "alter default privileges for role supabase_admin in schema public revoke execute on functions from anon;") | $P -f - 2>&1 || true )
 grep -q "permission denied to change default privileges" <<<"$out" && ok "ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin is refused for the non-member migration role" || ko "default-privileges refusal not reproduced"
