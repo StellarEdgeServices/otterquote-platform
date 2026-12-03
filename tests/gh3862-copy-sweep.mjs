@@ -52,12 +52,12 @@ ok(!/non-\w+/i.test(SENT85 + XREF84.replace('does not apply', '')), 'T3 the new
 
 // ── S1 / S2 ──
 const html = read('help-measurements.html');
-ok(/id="hoverPathCard" onclick="selectPath\('hover'\)"/.test(html), 'S1 the paid card has an id the gate can remove');
+ok(/id="paidPathCard" onclick="selectPath\('hover'\)"/.test(html), 'S1 the paid card has an id the gate can remove');
 ok(/CONFIG\.MEASUREMENT_CHARGE_ENABLED === true/.test(html), 'S1 the gate reads CONFIG.MEASUREMENT_CHARGE_ENABLED === true');
 
 function runGate(src, config) {
   const removed = [];
-  const els = { hoverPathCard: { remove() { removed.push('hoverPathCard'); } } };
+  const els = { paidPathCard: { remove() { removed.push('paidPathCard'); } } };
   const ctx = {
     document: { getElementById: (id) => els[id] ?? null, querySelectorAll: () => [] },
     window: { scrollTo() {} }, gtag() {}, setTimeout: (f) => f(), event: { currentTarget: { closest: () => ({ classList: { add() {} } }) } },
@@ -74,7 +74,7 @@ function runGate(src, config) {
   return { removed, shown, on: ctx.__on };
 }
 const off = runGate(html, undefined);
-ok(off.on === false && off.removed.includes('hoverPathCard'), 'S1 no CONFIG flag: the paid card is removed from the page');
+ok(off.on === false && off.removed.includes('paidPathCard'), 'S1 no CONFIG flag: the paid card is removed from the page');
 ok(!off.shown.includes('hoverSection'), 'S1 no CONFIG flag: selectPath("hover") does not open the card flow');
 const offFalse = runGate(html, { MEASUREMENT_CHARGE_ENABLED: false });
 ok(offFalse.on === false && offFalse.removed.length === 1, 'S1 flag false: card removed');
