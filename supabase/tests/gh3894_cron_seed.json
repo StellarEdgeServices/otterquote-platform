@@ -1,0 +1,154 @@
+[
+ {
+  "jobid": 3,
+  "jobname": "process-bid-expirations",
+  "schedule": "0 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/process-bid-expirations',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "802acc3ecdb82c30"
+ },
+ {
+  "jobid": 4,
+  "jobname": "process-coi-reminders",
+  "schedule": "0 8 * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/process-coi-reminders',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "a07bd576223ffc3d"
+ },
+ {
+  "jobid": 5,
+  "jobname": "process-dunning-cron",
+  "schedule": "*/30 * * * *",
+  "active": true,
+  "command": "SELECT net.http_post(url := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/process-dunning', headers := jsonb_build_object('Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || '', 'Content-Type', 'application/json'), body := '{}'::jsonb) AS request_id;",
+  "prod_md5_first16": "8854dbadef97e654"
+ },
+ {
+  "jobid": 7,
+  "jobname": "platform-health-check-cron",
+  "schedule": "*/15 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/platform-health-check',\n    headers := ('{\"Content-Type\": \"application/json\", \"Authorization\": \"Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || '\"}')::jsonb,\n    body := '{}'::jsonb,\n    timeout_milliseconds := 35000\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "3684bead17b378dd"
+ },
+ {
+  "jobid": 8,
+  "jobname": "process-payout-reminders",
+  "schedule": "0 9 * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/process-payout-reminders',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_secret') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "1c2765ca3658d98a"
+ },
+ {
+  "jobid": 10,
+  "jobname": "process-hover-rebate-scan",
+  "schedule": "*/30 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/process-hover-rebate',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{\"scan\": true}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "7ce99dccd8afe412"
+ },
+ {
+  "jobid": 13,
+  "jobname": "send-incomplete-onboarding-reminders",
+  "schedule": "0 14 * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/send-incomplete-onboarding-reminders',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_secret') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "e8846b17fb33b86e"
+ },
+ {
+  "jobid": 14,
+  "jobname": "manufacturer-cert-scrape",
+  "schedule": "0 8 * * 0",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/scrape-manufacturer-certs',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{\"manufacturer\":\"all\"}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "048209633fba1e89"
+ },
+ {
+  "jobid": 15,
+  "jobname": "warranty-manifest-refresh",
+  "schedule": "0 9 1 1,4,7,10 *",
+  "active": true,
+  "command": "SELECT net.http_post(\n    url := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/refresh-warranty-manifest',\n    headers := ('{\"Authorization\": \"Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || '\", \"Content-Type\": \"application/json\"}')::jsonb,\n    body := '{}'::jsonb\n  ) AS request_id",
+  "prod_md5_first16": "2ac49c57ec67f2ae"
+ },
+ {
+  "jobid": 16,
+  "jobname": "home-profile-prompt-hourly",
+  "schedule": "0 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url    := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/send-home-profile-prompt',\n    body   := '{}',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'X-Cron-Secret', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_secret')\n    )\n  );\n  ",
+  "prod_md5_first16": "0ee8890df122e690"
+ },
+ {
+  "jobid": 17,
+  "jobname": "process-auto-bids",
+  "schedule": "*/5 * * * *",
+  "active": true,
+  "command": "\n    SELECT net.http_post(\n      url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/process-auto-bids',\n      headers := jsonb_build_object(\n        'Content-Type',  'application/json',\n        'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n      ),\n      body    := '{}'::jsonb\n    ) AS request_id;\n  ",
+  "prod_md5_first16": "30a246aa86aad696"
+ },
+ {
+  "jobid": 18,
+  "jobname": "counter-sig-reminders",
+  "schedule": "*/30 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/counter-sig-reminders',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "978a46c84940eada"
+ },
+ {
+  "jobid": 19,
+  "jobname": "watch-template-mapping",
+  "schedule": "20 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/watch-template-mapping',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "f84db0af54fcfaa2"
+ },
+ {
+  "jobid": 20,
+  "jobname": "send-homeowner-next-steps",
+  "schedule": "*/30 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/send-homeowner-next-steps',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "2e02e3d18107d1d8"
+ },
+ {
+  "jobid": 21,
+  "jobname": "gh1932-homeowner-signup-sweep",
+  "schedule": "*/15 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/notify-admin-new-homeowner',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{\"event_type\":\"signup_sweep\"}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "49fb46ca1ff4b23f"
+ },
+ {
+  "jobid": 24,
+  "jobname": "gh2121-lead-next-step-reminder",
+  "schedule": "0 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/send-lead-next-step-reminder',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "d2871dad570e3ca2"
+ },
+ {
+  "jobid": 25,
+  "jobname": "gh2154-p4-partner-onboarding-sweep",
+  "schedule": "*/15 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/send-partner-onboarding',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "479f50ce81840d7d"
+ },
+ {
+  "jobid": 26,
+  "jobname": "gh2154-p5-invite-reminder-sweep",
+  "schedule": "*/15 * * * *",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/send-partner-invite-reminder',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "3949c1bbc27baeaf"
+ },
+ {
+  "jobid": 30,
+  "jobname": "gh3428-owner-alert-sweep",
+  "schedule": "30 seconds",
+  "active": true,
+  "command": "\n  SELECT net.http_post(\n    url     := 'https://yeszghaspzwwstvsrioa.supabase.co/functions/v1/owner-alert-sweep',\n    headers := jsonb_build_object(\n      'Content-Type',  'application/json',\n      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_service_role_key') || ''\n    ),\n    body    := '{}'::jsonb\n  ) AS request_id;\n  ",
+  "prod_md5_first16": "ff60a811aceb18ee"
+ }
+]
