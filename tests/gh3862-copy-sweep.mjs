@@ -86,7 +86,7 @@ ok(on.on === true && on.removed.length === 0 && on.shown.includes('hoverSection'
 const preSweep = html.replace(/const MEASUREMENT_CHARGE_ON = [^\n]*\n/, 'const MEASUREMENT_CHARGE_ON = true;\n');
 const pre = runGate(preSweep, undefined);
 ok(pre.removed.length === 0 && pre.shown.includes('hoverSection'), 'S1 negative control: without the gate the card stays and selectPath("hover") opens the paid flow');
-ok(!/MEASUREMENT_CHARGE_ENABLED\s*[:=]/.test(read('js/config.js')), 'S2 js/config.js does not set the flag (stays OFF)');
+ok(!/MEASUREMENT_CHARGE_ENABLED\s*[:=]\s*true/.test(read('js/config.js')), 'S2 js/config.js does not set the flag to true (stays OFF; main now defines it as false)');
 
 // ── R1 ──
 const copy = read('react-app/app/(homeowner)/help-measurements/copy.ts');
