@@ -199,8 +199,14 @@ async function walkA(browser, appPort, mutation) {
   await signUpAndIntake(page, s);
   await s.step('dashboard reached', async () => { if (!/dashboard\.html/.test(page.url())) throw new Error('not on the dashboard: ' + page.url()); });
   await s.step(NAMED_DASH_STEP, async () => { const link = page.locator('a[href="help-measurements.html"]').first(); await link.waitFor(STEP_TIMEOUT); await link.click(); await page.waitForURL(/help-measurements/, STEP_TIMEOUT); });
-  await s.step('measurements: choose the aerial report', async () => { await page.click('.path-card:has-text("Aerial Roof Report")'); await page.locator('#purchaseHoverBtn').waitFor(STEP_TIMEOUT); });
-  await s.step('measurements: checkout form shown', async () => { await page.click('#purchaseHoverBtn'); await page.locator('#hoverPaymentForm').waitFor({ state: 'visible', timeout: 8000 }); });
+  // gh-3911 ("3858 pause", #3929 comment 7354904969): the paid aerial-report card is paused until P23 lifts it, so the walk ends at the measurement
+  // page with the paid card absent and the free card offered. When P23 switches the charge on, restore the two former steps from git history:
+  // choose the aerial report card, then click #purchaseHoverBtn and wait for #hoverPaymentForm.
+  await s.step('measurements: paid card paused, free path offered', async () => {
+    await page.locator('.path-card:has-text("Ask Your Adjuster")').waitFor(STEP_TIMEOUT);
+    if (await page.locator('.path-card:has-text("Aerial Roof Report")').count() !== 0) throw new Error('the paid aerial-report card is still on the page');
+    if (await page.locator('#hoverPaymentForm').count() !== 0) throw new Error('the card form is still on the page');
+  });
   await context.close();
   return s;
 }
