@@ -90,6 +90,7 @@
  * Environment variables:
  *   SUPABASE_URL
  *   SUPABASE_SERVICE_ROLE_KEY
+ *   SUPABASE_SECRET_KEYS  (optional JSON, platform-injected; its "default" is also an accepted caller bearer, gh-3586)
  *   MAILGUN_API_KEY
  *   MAILGUN_DOMAIN
  *   TWILIO_ACCOUNT_SID    (Phase 4 only; Phase 4 soft-skips if absent)
@@ -98,6 +99,8 @@
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.114.0";
+import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.114.0"; // gh-3586: type-only (client param type so the handler can be imported by tests, as process-bid-expirations)
+import { type GetEnv, serviceGate } from "./caller-gate.ts"; // gh-3586: the gh-2309 / gh-2462 shared caller gate (byte-identical local copy)
 import { findConsecutiveUndelivered, type TwilioMessageRow } from "./sms-delivery-check.ts";
 import { evaluateRegisterPartnerGlobalBudget } from "./register-partner-budget-check.ts";
 import {
@@ -274,7 +277,7 @@ async function sendMailgunAlert(
  * in the last ALERT_DEDUP_MS milliseconds. Returns true if we should skip.
  */
 async function isDuplicate(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   functionName: string,
   alertType: string,
 ): Promise<boolean> {
@@ -295,7 +298,7 @@ async function isDuplicate(
  * Skips if duplicate within dedup window.
  */
 async function fireAlert(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
   alertType: string,
@@ -349,7 +352,7 @@ async function fireAlert(
 const TWO_STRIKES_WINDOW_MS = 25 * 60 * 1000;
 
 async function hasPendingFailure(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   functionName: string,
 ): Promise<boolean> {
   const cutoff = new Date(Date.now() - TWO_STRIKES_WINDOW_MS).toISOString();
@@ -364,7 +367,7 @@ async function hasPendingFailure(
 }
 
 async function logPendingFailure(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   functionName: string,
   errorText: string,
 ): Promise<void> {
@@ -390,7 +393,7 @@ async function logPendingFailure(
  * until manually acknowledged by an operator.
  */
 async function autoAckPendingFailures(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   functionName: string,
 ): Promise<void> {
   try {
@@ -430,7 +433,7 @@ async function autoAckPendingFailures(
  * likely to be noise than an outage.
  */
 async function hasPendingCronFailure(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   jobName: string,
 ): Promise<boolean> {
   const cutoff = new Date(Date.now() - TWO_STRIKES_WINDOW_MS).toISOString();
@@ -445,7 +448,7 @@ async function hasPendingCronFailure(
 }
 
 async function logPendingCronFailure(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   jobName: string,
   errorText: string,
 ): Promise<void> {
@@ -462,7 +465,7 @@ async function logPendingCronFailure(
 }
 
 async function autoAckPendingCronFailures(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   jobName: string,
 ): Promise<void> {
   try {
@@ -539,7 +542,7 @@ async function pingEdgeFunction(
 async function runEdgeFunctionPings(
   supabaseUrl: string,
   serviceRoleKey: string,
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
 ): Promise<{ pinged: number; alertsFired: number; results: PingResult[] }> {
@@ -610,7 +613,7 @@ interface StalenessResult {
 }
 
 async function runStalenessCheck(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
 ): Promise<{ checked: number; alertsFired: number; results: StalenessResult[] }> {
@@ -829,7 +832,7 @@ async function probePublicPath(
 }
 
 async function runPublicPathProbes(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
 ): Promise<{ probed: number; alertsFired: number; results: PublicPathResult[] }> {
@@ -889,7 +892,7 @@ async function runPublicPathProbes(
  * cron failure.
  */
 async function runSmsDeliveryCheck(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
 ): Promise<{ checked: number; alertsFired: number; consecutiveUndelivered: number; skipped?: string }> {
@@ -961,7 +964,7 @@ async function runSmsDeliveryCheck(
  * failure.
  */
 async function runRegisterPartnerBudgetCheck(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
 ): Promise<{ checked: boolean; alertsFired: number; hourCount: number; dayCount: number; skipped?: string }> {
@@ -1035,7 +1038,7 @@ async function runRegisterPartnerBudgetCheck(
  * Soft-fails (never throws, never blocks another phase) on any read error.
  */
 async function runFeeAcceptanceGapCheck(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
   includeTest: boolean,
@@ -1112,7 +1115,7 @@ This is an automated alert from OtterQuote platform monitoring (gh-3586).`;
  * (Mailgun to ALERT_EMAIL + platform_alerts_log + its dedup) behind shouldAlertOnChargedFee (new claim id or daily reminder). Soft-fails (never throws, never blocks another phase).
  */
 async function runChargedFeeChargeIdCheck(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
   includeTest: boolean,
@@ -1160,7 +1163,7 @@ This is an automated internal alert from OtterQuote platform monitoring (gh-1759
  * delivery-aware dedupe without changing its behaviour for every other caller. Soft-fails, never throws.
  */
 async function runMeasurementPiBackstopPhase(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", any>,
   mailgunApiKey: string,
   mailgunDomain: string,
 ): Promise<{ checked: boolean; alertsFired: number; orphans: number; degraded: string[]; truncated: boolean }> {
@@ -1177,7 +1180,14 @@ async function runMeasurementPiBackstopPhase(
 // MAIN HANDLER
 // =============================================================================
 
-serve(async (req) => {
+// gh-3586: exported (with env and client injection) so caller-gate.test.ts can drive the REAL
+// handler; serve() is guarded by import.meta.main, which the Edge runtime sets for the entry file
+// (gh-2309 / gh-3104 precedent).
+export async function handler(
+  req: Request,
+  getEnv: GetEnv = (n) => Deno.env.get(n),
+  makeClient: typeof createClient = createClient,
+): Promise<Response> {
   const corsHeaders = buildCorsHeaders(req);
 
   if (req.method === "OPTIONS") {
@@ -1185,10 +1195,10 @@ serve(async (req) => {
   }
 
   // ── Environment ────────────────────────────────────────────────────────────
-  const supabaseUrl    = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey     = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const mailgunApiKey  = Deno.env.get("MAILGUN_API_KEY")!;
-  const mailgunDomain  = Deno.env.get("MAILGUN_DOMAIN")!;
+  const supabaseUrl    = getEnv("SUPABASE_URL")!;
+  const serviceKey     = getEnv("SUPABASE_SERVICE_ROLE_KEY")!;
+  const mailgunApiKey  = getEnv("MAILGUN_API_KEY")!;
+  const mailgunDomain  = getEnv("MAILGUN_DOMAIN")!;
 
   if (!supabaseUrl || !serviceKey || !mailgunApiKey || !mailgunDomain) {
     console.error("[platform-health-check] Missing required env vars");
@@ -1201,12 +1211,19 @@ serve(async (req) => {
   // sends in prod (verified live, see gh-1600 evidence). This function pings
   // other Edge Functions and writes cron_health / platform_alerts_log rows, so
   // an anonymous caller must not be able to trigger those side effects.
-  const authHeader = req.headers.get("Authorization") ?? "";
-  if (authHeader !== `Bearer ${serviceKey}`) {
-    return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
+  // gh-3586: the comparison is now the shared service-only gate (caller-gate.ts, the same file
+  // process-bid-expirations / process-coi-reminders / notify-payout-pending use since gh-3104):
+  // `Authorization: Bearer <k>` is accepted only when k equals, in constant time, the runtime
+  // SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEYS.default (the project's current sb_secret_
+  // key). Anon / publishable keys, user JWTs, the disabled legacy key (unless it is still the
+  // runtime key) and anything else get the same 401 as before, before any client or I/O.
+  const denied = serviceGate(req, getEnv, corsHeaders);
+  if (denied) {
+    console.warn("[platform-health-check] 401: called without the service bearer");
+    return denied;
   }
 
-  const supabase = createClient(supabaseUrl, serviceKey);
+  const supabase = makeClient(supabaseUrl, serviceKey);
   const startedAt = Date.now();
 
   console.log("[platform-health-check] Starting run at", new Date().toISOString());
@@ -1296,4 +1313,6 @@ serve(async (req) => {
   console.log("[platform-health-check] Run complete:", JSON.stringify(result));
 
   return jsonResponse(result, 200, corsHeaders);
-});
+}
+
+if (import.meta.main) serve((req) => handler(req));
