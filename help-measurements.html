@@ -577,7 +577,7 @@
 
             <div class="path-cards">
                 <!-- Path A: Measurement report (PAID) — Primary for cash/retail customers -->
-                <div class="path-card" onclick="selectPath('hover')">
+                <div class="path-card" id="paidPathCard" onclick="selectPath('hover')">
                     <div class="path-card-badge">Recommended for Most</div>
                     <div class="path-card-icon">📐</div>
                     <h3>Aerial Roof Report</h3>
@@ -916,7 +916,17 @@
         }
 
         // ── Path Selection ──
+        // gh-3862 (P23): the paid card path is shown only when the measurement charge is switched ON, the same gate the React page
+        // (NEXT_PUBLIC_MEASUREMENT_CHARGE_ENABLED) and #3869 use. CONFIG.MEASUREMENT_CHARGE_ENABLED is absent today, so this page
+        // offers only the free Ask-Adjuster path and nothing here can start a payment. The flag is NOT set anywhere by this change.
+        const MEASUREMENT_CHARGE_ON = typeof CONFIG !== 'undefined' && CONFIG.MEASUREMENT_CHARGE_ENABLED === true;
+        if (!MEASUREMENT_CHARGE_ON) {
+            const paidPathCard = document.getElementById('paidPathCard');
+            if (paidPathCard) paidPathCard.remove();
+        }
+
         function selectPath(path) {
+            if (path !== 'adjuster' && !MEASUREMENT_CHARGE_ON) return;
             document.querySelectorAll('.path-card').forEach(c => c.classList.remove('selected'));
             event.currentTarget.closest('.path-card').classList.add('selected');
 

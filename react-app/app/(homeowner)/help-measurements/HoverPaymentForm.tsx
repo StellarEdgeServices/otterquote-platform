@@ -326,7 +326,6 @@ export function HoverPaymentForm({ clientSecret, onPaid, onCancel }: Props) {
           {M.hoverCancelButton}
         </button>
       </div>
-      <p className="hm-stripe-note">{M.stripeSecurityLine}</p>
     </div>
   );
 }
