@@ -2436,12 +2436,21 @@
       let html = '';
 
       if (includedItems.length > 0) {
-        const scopeLabel = TRADE_SCOPE_LABEL[bid.trade_type] || TRADE_SCOPE_LABEL.roofing;
+        // gh-3751: on a roofing + siding bid the per-trade declarations (the same ones the signed SOW reads) decide which trade lines print.
+        // Absent declaration = the single line from bid.trade_type, exactly as before. Existing labels only.
+        const sidingState = declarations.siding && typeof declarations.siding === 'object' ? declarations.siding.state : undefined;
+        const roofingState = declarations.roofing && typeof declarations.roofing === 'object' ? declarations.roofing.state : undefined;
+        const baseLabel = TRADE_SCOPE_LABEL[bid.trade_type] || TRADE_SCOPE_LABEL.roofing;
+        const scopeLabels = [];
+        if (!(baseLabel === TRADE_SCOPE_LABEL.roofing && roofingState != null && roofingState !== 'included')
+            && !(baseLabel === TRADE_SCOPE_LABEL.siding && sidingState != null && sidingState !== 'included')) scopeLabels.push(baseLabel);
+        if (sidingState === 'included' && !scopeLabels.includes(TRADE_SCOPE_LABEL.siding)) scopeLabels.push(TRADE_SCOPE_LABEL.siding);
+        if (roofingState === 'included' && !scopeLabels.includes(TRADE_SCOPE_LABEL.roofing)) scopeLabels.unshift(TRADE_SCOPE_LABEL.roofing);
         html += `
           <div style="margin: var(--sp-4) 0; padding: var(--sp-4); background: #F0FDF4; border: 1px solid #86EFAC; border-radius: var(--radius-md);">
             <div style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #166534; margin-bottom: var(--sp-2);">Included in Your Price — ${totalPrice}</div>
             <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--sp-1);">
-              <li style="font-size: 0.875rem; color: #14532D;">${esc(scopeLabel)}</li>
+              ${scopeLabels.map(l => `<li style="font-size: 0.875rem; color: #14532D;">${esc(l)}</li>`).join('')}
               ${includedItems.map(item => `<li style="font-size: 0.875rem; color: #14532D;">${item}</li>`).join('')}
             </ul>
           </div>

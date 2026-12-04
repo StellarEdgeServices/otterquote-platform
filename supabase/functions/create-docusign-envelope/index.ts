@@ -732,7 +732,9 @@ function insurerScopeRows(insurance: any) {
 function sowSidingOnBid(declarations, va, perTradeBreakdown) {
   const st = declarations && typeof declarations === "object" ? declarations.siding?.state : undefined;
   if (st != null) return st === "included";
-  if (perTradeBreakdown && typeof perTradeBreakdown === "object" && Number(perTradeBreakdown.siding) > 0) return true;
+  // [gh-3751 P11] When the bid carries a per_trade_breakdown it OUTRANKS wizard_trade_queue: the queue records a trade the contractor ticked, the
+  // breakdown records what was priced (only priced trades are stored), so a ticked-but-unpriced siding must not print as included.
+  if (perTradeBreakdown && typeof perTradeBreakdown === "object" && Object.keys(perTradeBreakdown).length > 0) return Number(perTradeBreakdown.siding) > 0;
   const q = va?.wizard_trade_queue;
   return Array.isArray(q) && q.some((t) => String(t).toLowerCase() === "siding");
 }
@@ -742,6 +744,11 @@ function generateRetailScopeOfWorkPdf(params) {
   // [gh-3751] On a roofing+siding claim, siding is named (Trade(s) line, SIDING heading, scope line) only when the bid carries it. Single-trade claims unchanged.
   const sowMultiRS = (trades || []).some((t) => t.toLowerCase().includes("roof")) && (trades || []).some((t) => t.toLowerCase().includes("siding"));
   const sowSidingNamed = !sowMultiRS || sowSidingOnBid(declarations, va, perTradeBreakdown);
+  // [gh-3751 P5b] The Trade(s) line follows the bid's own per-trade declarations: gutters declared not_offered is not listed; on a roofing+siding claim
+  // a roofing declaration other than 'included' is not listed (same predicate as the roofing scope line below). Absent declaration = listed, as before.
+  const sowDeclState = (k) => (declarations && typeof declarations === "object" ? declarations[k]?.state : undefined);
+  const sowRoofingNamed = !sowMultiRS || sowDeclState("roofing") == null || sowDeclState("roofing") === "included";
+  const sowGuttersNamed = sowDeclState("gutters") !== "not_offered";
   const pc = projectConfirmation || null;
   // ---- Page geometry ----
   const PAGE_W = 612, PAGE_H = 792;
@@ -885,7 +892,7 @@ function generateRetailScopeOfWorkPdf(params) {
   y -= 16;
   addText(LEFT_X, y, 12, "F2", "CONTRACT SUMMARY");
   y -= 16;
-  const tradeLabel = (trades || []).filter((t) => sowSidingNamed || !t.toLowerCase().includes("siding")).map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(", ") || "See below";
+  const tradeLabel = (trades || []).filter((t) => (sowSidingNamed || !t.toLowerCase().includes("siding")) && (sowRoofingNamed || !t.toLowerCase().includes("roof")) && (sowGuttersNamed || !t.toLowerCase().includes("gutter"))).map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(", ") || "See below";
   addText(LEFT_X, y, 10, "F2", "Trade(s):");
   addText(160, y, 10, "F1", tradeLabel);
   y -= 14;
