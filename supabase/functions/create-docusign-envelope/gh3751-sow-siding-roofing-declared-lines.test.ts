@@ -153,3 +153,72 @@ Deno.test("CONTROL: siding-only claim still prints its heading and line with no 
   assert(pdf.includes(SIDING_HEADING));
   assert(pdf.includes("(Siding)"));
 });
+
+// ---- [gh-3751 writer half] residual P11 (per_trade_breakdown outranks wizard_trade_queue) and P5b (Trade(s) omits a trade declared not offered) ----
+Deno.test("P11 siding ticked in wizard_trade_queue but UNPRICED (per_trade_breakdown present without siding): siding named nowhere", () => {
+  for (const ptb of [{ roofing: 12000 }, { roofing: 12000, siding: 0 }, { roofing: 12000, siding: null }]) {
+    const pdf = sow({ declarations: DRIP_INC, ptb, va: { wizard_trade_queue: ["roofing", "siding"] } });
+    assert(!has(pdf, SID));
+    assert(!pdf.includes(SIDING_HEADING));
+    assert(pdf.includes(TRADES_ROOF));
+    assert(has(pdf, ROOF));
+  }
+});
+
+Deno.test("P11 per_trade_breakdown with siding priced wins over a queue that omits siding", () => {
+  const pdf = sow({ declarations: DRIP_INC, ptb: { roofing: 9000, siding: 3000 }, va: { wizard_trade_queue: ["roofing"] } });
+  assert(has(pdf, SID));
+  assert(pdf.includes(SIDING_HEADING));
+  assert(pdf.includes(TRADES_BOTH));
+});
+
+Deno.test("P11 BACK-COMPAT: no per_trade_breakdown (null / empty object) -> the queue still decides, as before", () => {
+  for (const ptb of [null, {}]) {
+    const q = sow({ declarations: DRIP_INC, ptb, va: { wizard_trade_queue: ["roofing", "siding"] } });
+    assert(has(q, SID));
+    const noq = sow({ declarations: DRIP_INC, ptb, va: { wizard_trade_queue: ["roofing"] } });
+    assert(!has(noq, SID));
+  }
+});
+
+Deno.test("P11 an explicit declarations.siding.state still outranks both (included prints with an unpriced breakdown)", () => {
+  const pdf = sow({ declarations: { ...DRIP_INC, siding: { state: "included", rate_cents: null } }, ptb: { roofing: 12000 }, va: { wizard_trade_queue: ["roofing", "siding"] } });
+  assert(has(pdf, SID));
+});
+
+Deno.test("P5b gutters declared not_offered: Trade(s) line omits Gutters; declared included / absent keeps it", () => {
+  const trades = ["roofing", "gutters"];
+  const no = sow({ trades, declarations: { ...DRIP_INC, gutters: { state: "not_offered", rate_cents: null } } });
+  assert(no.includes("(Roofing)"), "Trade(s) is Roofing only");
+  assert(!no.includes("(Roofing, Gutters)"));
+  const inc = sow({ trades, declarations: { ...DRIP_INC, gutters: { state: "included", rate_cents: null } } });
+  assert(inc.includes("(Roofing, Gutters)"));
+  const absent = sow({ trades, declarations: DRIP_INC });
+  assert(absent.includes("(Roofing, Gutters)"), "absent declaration = listed, as before");
+});
+
+Deno.test("P5b roofing+siding+gutters, gutters not_offered, siding included: Trade(s) is Roofing, Siding", () => {
+  const pdf = sow({ trades: ["roofing", "siding", "gutters"], declarations: { ...DRIP_INC, siding: { state: "included", rate_cents: null }, gutters: { state: "not_offered", rate_cents: null } } });
+  assert(pdf.includes("(Roofing, Siding)"));
+  assert(has(pdf, SID));
+});
+
+Deno.test("P5b roofing declared not_offered on a roofing+siding claim: Trade(s) is Siding only and the roofing line is absent", () => {
+  const pdf = sow({ declarations: { ...DRIP_INC, roofing: { state: "not_offered", rate_cents: null }, siding: { state: "included", rate_cents: null } } });
+  assert(pdf.includes("(Siding)"));
+  assert(!pdf.includes("(Roofing, Siding)"));
+  assert(!has(pdf, ROOF));
+  assert(has(pdf, SID));
+});
+
+Deno.test("P5b roofing declared included on a roofing+siding claim: Trade(s) unchanged, both lines print", () => {
+  const pdf = sow({ declarations: { ...DRIP_INC, roofing: { state: "included", rate_cents: null }, siding: { state: "included", rate_cents: null } } });
+  assert(pdf.includes(TRADES_BOTH));
+  assert(has(pdf, ROOF) && has(pdf, SID));
+});
+
+Deno.test("P5b a single-trade roofing claim ignores a roofing declaration in Trade(s)", () => {
+  const pdf = sow({ trades: ["roofing"], declarations: { ...DRIP_INC, roofing: { state: "not_offered", rate_cents: null } } });
+  assert(pdf.includes("(Roofing)"));
+  assert(has(pdf, ROOF));
+});

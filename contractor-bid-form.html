@@ -1624,6 +1624,34 @@
             </div>
           </div>
 
+          <!-- ── Roofing (gh-3751: per-trade declaration on a roofing + siding claim; hidden elsewhere) ── -->
+          <div class="va-box" id="roofingDeclRow" style="display:none;">
+            <h4>Roofing</h4>
+            <div class="va-options">
+              <label class="va-option-row"><input type="radio" name="roofingDecl" value="not_offered"> Not included / N/A</label>
+              <label class="va-option-row"><input type="radio" name="roofingDecl" value="included"> Included (no out-of-pocket for homeowner)</label>
+              <label class="va-option-row">
+                <input type="radio" name="roofingDecl" value="extra"> Available for an additional
+                <span class="va-inline-dollar">$<input type="number" id="roofingDeclExtraCost" name="roofingDeclExtraCost" min="0" step="1" placeholder="0"></span>
+              </label>
+            </div>
+            <div class="va-row-error" id="roofingDeclRowError" style="display:none;color:#991B1B;font-size:0.8rem;margin-top:var(--sp-2);font-weight:600;"></div>
+          </div>
+
+          <!-- ── Siding (gh-3751: per-trade declaration on a roofing + siding claim; hidden elsewhere) ── -->
+          <div class="va-box" id="sidingDeclRow" style="display:none;">
+            <h4>Siding</h4>
+            <div class="va-options">
+              <label class="va-option-row"><input type="radio" name="sidingDecl" value="not_offered"> Not included / N/A</label>
+              <label class="va-option-row"><input type="radio" name="sidingDecl" value="included"> Included (no out-of-pocket for homeowner)</label>
+              <label class="va-option-row">
+                <input type="radio" name="sidingDecl" value="extra"> Available for an additional
+                <span class="va-inline-dollar">$<input type="number" id="sidingDeclExtraCost" name="sidingDeclExtraCost" min="0" step="1" placeholder="0"></span>
+              </label>
+            </div>
+            <div class="va-row-error" id="sidingDeclRowError" style="display:none;color:#991B1B;font-size:0.8rem;margin-top:var(--sp-2);font-weight:600;"></div>
+          </div>
+
           <!-- ── Gutters ── -->
           <div class="va-box" id="gutterOptionRow">
             <h4>Gutters</h4>
@@ -2646,6 +2674,7 @@
       if (nextBtn) nextBtn.textContent = isLast ? 'Review & Submit →' : 'Next Trade →';
       const progress = document.getElementById('wizardStep2Progress');
       if (progress) progress.textContent = `Trade ${tradeIdx + 1} of ${wizardTradeQueue.length}`;
+      syncTradeDeclRows(); // gh-3751
     }
 
     function _updateWizardProgressBar(step) {
@@ -3133,6 +3162,7 @@
         _wireSidingListeners(hasRoofing);
         loadHoverSidingData();
       }
+      syncTradeDeclRows(); // gh-3751
     }
 
     function _wireSlcListeners() {
@@ -3692,6 +3722,14 @@
       if (va.gutters?.additional_cost_5inch) setVal('gutter5Cost', va.gutters.additional_cost_5inch);
       if (va.gutters?.additional_cost_6inch) setVal('gutter6Cost', va.gutters.additional_cost_6inch);
       if (va.gutters?.other_text) setVal('gutterOtherText', va.gutters.other_text);
+
+      // gh-3751: per-trade declarations (roofing + siding claims). Nothing checked when the stored bid carries none.
+      ['roofing', 'siding'].forEach(k => {
+        const d = scope.declarations && scope.declarations[k];
+        if (!d || typeof d !== 'object') return;
+        if (d.state === 'not_offered' || d.state === 'included' || d.state === 'extra') setRadio(k + 'Decl', d.state);
+        if (d.state === 'extra' && d.rate_cents > 0) setVal(k + 'DeclExtraCost', d.rate_cents / 100);
+      });
 
       // Gutter guards (new structure)
       if (va.gutter_guards?.pricing_on_request) setCheck('gutterGuardPricingOnRequest', true);
@@ -5182,7 +5220,54 @@
     // (isRetailJob && roofing trade, wizard or non-wizard; see _section2Required).
     // gh-3731: insurance-funded bids never require it, even though the
     // section is on screen for them; gutters-only and siding-only are unaffected.
+    // gh-3751: a roofing + siding claim bid on this form (siding on a retail job, both trades in the wizard queue when walking the wizard).
+    // Function declaration: hoisted, so the rows below can reference it.
+    function _tradeDeclApplies() {
+      const t = (currentClaim && Array.isArray(currentClaim.trades)) ? currentClaim.trades : [];
+      if (!t.includes('roofing') || !t.includes('siding') || !sidingTradeActive) return false;
+      return wizardMode ? (wizardTradeQueue.includes('roofing') && wizardTradeQueue.includes('siding')) : true;
+    }
+    function syncTradeDeclRows() {
+      const show = _tradeDeclApplies() && _valueAddsSectionVisible();
+      ['roofingDeclRow', 'sidingDeclRow'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = show ? '' : 'none';
+      });
+    }
+
     const VALUE_ADD_DECLARATION_ROWS = [
+      {
+        // gh-3751: per-trade declaration, only where the claim carries roofing AND siding and both are in this bid
+        // (_tradeDeclApplies). Same state values as gutters; the radios offer Included / Extra / Not offered only (no free-text offer).
+        key: 'roofing',
+        radioName: 'roofingDecl',
+        rowLabel: 'Roofing',
+        errorElId: 'roofingDeclRowError',
+        containerId: 'roofingDeclRow',
+        appliesWhen: _tradeDeclApplies,
+        resolve(value) {
+          if (value === 'not_offered') return { state: 'not_offered', rateField: null };
+          if (value === 'included') return { state: 'included', rateField: null };
+          if (value === 'extra') return { state: 'extra', rateField: 'roofingDeclExtraCost' };
+          return null;
+        },
+      },
+      {
+        // gh-3751: per-trade declaration, only where the claim carries roofing AND siding and both are in this bid
+        // (_tradeDeclApplies). Same state values as gutters; the radios offer Included / Extra / Not offered only (no free-text offer).
+        key: 'siding',
+        radioName: 'sidingDecl',
+        rowLabel: 'Siding',
+        errorElId: 'sidingDeclRowError',
+        containerId: 'sidingDeclRow',
+        appliesWhen: _tradeDeclApplies,
+        resolve(value) {
+          if (value === 'not_offered') return { state: 'not_offered', rateField: null };
+          if (value === 'included') return { state: 'included', rateField: null };
+          if (value === 'extra') return { state: 'extra', rateField: 'sidingDeclExtraCost' };
+          return null;
+        },
+      },
       {
         key: 'gutters',
         radioName: 'gutterOption',
@@ -5315,6 +5400,7 @@
 
       for (const row of VALUE_ADD_DECLARATION_ROWS) {
         _clearValueAddRowError(row.errorElId);
+        if (row.appliesWhen && !row.appliesWhen()) continue; // gh-3751: per-trade rows only where they apply
         const checkedEl = document.querySelector(`input[type="radio"][name="${row.radioName}"]:checked`);
         if (!checkedEl) {
           if (_required) {
@@ -5385,6 +5471,7 @@
 
       for (const row of VALUE_ADD_DECLARATION_ROWS) {
         if (row.key === 'chimney_type') continue; // folded into 'chimney' below
+        if (row.appliesWhen && !row.appliesWhen()) continue; // gh-3751: per-trade rows only where they apply
         const checkedEl = document.querySelector(`input[type="radio"][name="${row.radioName}"]:checked`);
         if (!checkedEl) continue; // should not happen post-validation; absence == not declared
         const resolved = row.resolve(checkedEl.value);
@@ -5422,8 +5509,10 @@
           el.addEventListener('change', () => _clearValueAddRowError(row.errorElId));
         });
       });
-      ['gutter5Cost', 'gutter6Cost', 'dripEdgeOopPrice', 'chimneyOopPrice'].forEach(id => {
+      ['gutter5Cost', 'gutter6Cost', 'dripEdgeOopPrice', 'chimneyOopPrice', 'roofingDeclExtraCost', 'sidingDeclExtraCost'].forEach(id => {
         document.getElementById(id)?.addEventListener('input', () => {
+          _clearValueAddRowError('roofingDeclRowError');
+          _clearValueAddRowError('sidingDeclRowError');
           _clearValueAddRowError('gutterOptionRowError');
           _clearValueAddRowError('dripEdgeOptionRowError');
           _clearValueAddRowError('chimneyOptionRowError');
