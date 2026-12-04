@@ -107,6 +107,8 @@ export const COPY_GUARD_FILES = new Set([
   'scripts/credential-sweep.py',
   'scripts/find-legal-surface-links.py',
   'scripts/render-partner-agreement.py',   // gh-3239: renders the Partner Agreement v4 legal text into partner-agreement.html
+  'scripts/seo-structure-crawl-pages.txt', // gh-3380: URL list names fee/terms/privacy pages and the terms/privacy exclusions
+  'scripts/seo-structure-crawl.py',        // gh-3380: SEO structure crawler; exclusion text and page rules name terms/privacy/fee pages
   'scripts/smoke-test.sh',
   'tools/build_inspector_agreement.py',
   'tools/generate_contractor_pages.py',
