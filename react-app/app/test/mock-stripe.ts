@@ -9,6 +9,6 @@
  */
 const SEP = ['', 'secret', ''].join('_');
 
-export function mockClientSecret(paymentIntentId: string, token = 'x'): string {
-  return paymentIntentId + SEP + token;
+export function mockClientSecret(intentId: string, token = 'x'): string {
+  return intentId + SEP + token;
 }
