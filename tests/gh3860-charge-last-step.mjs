@@ -2,7 +2,7 @@
 // dark behind CONFIG.MEASUREMENT_CHARGE_ENABLED. Static, no network, no jsdom: evaluates
 // renderChecklist / isChecklistComplete from the dashboard.html text with a stub DOM.
 // Run: node tests/gh3860-charge-last-step.mjs [path-to-dashboard.html]
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const file = process.argv[2] || 'dashboard.html';
@@ -42,17 +42,21 @@ function harness(flag, claim) {
 }
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' - ' + m);
 const BASE = ['Insurance Estimate', 'Measurements', 'Material Selection'];
+// gh-3860 close review 7418633276: the charge step must land on the gated React route (app origin), never on the
+// static origin's /help-measurements (legacy static page with the old Stripe card).
+const REACT_ROUTE = 'https://app.otterquote.com/help-measurements';
 const PEND = '[PENDING #3865: checklist step label]';
 const noEst = { funding_type: 'cash', has_estimate: false, has_measurements: false, has_material_selection: true };
 
 assert.equal(flagDefault, true); ok('js/config.js ships MEASUREMENT_CHARGE_ENABLED: false');
 
-// 1. flag ON, no estimate, all other items done -> charge step LAST, actionable, routes to /help-measurements
+// 1. flag ON, no estimate, all other items done -> charge step LAST, actionable, routes to the React charge route on the app origin (not the static page)
 let r = harness(true, noEst);
 assert.deepEqual(r.titles, [...BASE, PEND]);
-assert.ok(r.html.includes('href="/help-measurements"'));
+assert.ok(r.html.includes('href="' + REACT_ROUTE + '"'));
+assert.ok(!r.html.includes('href="/help-measurements"')); // the relative route is the static page on this origin
 assert.ok(!/checklist-item [^"]*disabled/.test(r.html));
-ok('flag ON, no estimate, other items done: charge step is last, actionable, href=/help-measurements');
+ok('flag ON, no estimate, other items done: charge step is last, actionable, href=' + REACT_ROUTE);
 
 // 2. flag ON, estimate present -> no charge step (D-201/D-313 stay free)
 r = harness(true, { funding_type: 'insurance', policy_type: 'rcv', has_estimate: true, has_material_selection: true });
@@ -86,4 +90,9 @@ for (const c of [noEst, { ...noEst, has_material_selection: false }, { funding_t
   assert.deepEqual(r.titles, BASE); assert.ok(!r.html.includes('PENDING #3865')); assert.ok(!r.html.includes('/help-measurements"'));
 }
 ok('flag OFF: checklist is the original three items, no placeholder, no charge route');
+// 7. route constant: absolute app-origin URL of the existing React route; the page file exists and is gated
+assert.equal(constBlock('CHARGE_STEP_ROUTE').match(/'([^']*)'/)[1], REACT_ROUTE);
+assert.ok(existsSync('react-app/app/(homeowner)/help-measurements/page.tsx'));
+assert.ok(/NEXT_PUBLIC_MEASUREMENT_CHARGE_ENABLED/.test(readFileSync('react-app/app/(homeowner)/help-measurements/page.tsx', 'utf8')));
+ok('CHARGE_STEP_ROUTE is the app-origin React route (page.tsx exists and is flag-gated)');
 console.log(`\n${n} passed`);

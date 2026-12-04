@@ -2879,7 +2879,10 @@
         locked:      '[PENDING #3865: checklist step not-yet-available line]',
         button:      '[PENDING #3865: checklist step button label]'
       };
-      const CHARGE_STEP_ROUTE = '/help-measurements';
+      // The gated React charge (react-app/app/(homeowner)/help-measurements/page.tsx, #3858) is served
+      // on the app origin. A relative '/help-measurements' resolves on THIS static origin to the legacy
+      // static help-measurements.html, not the charge (close review 7418633276, finding 1).
+      const CHARGE_STEP_ROUTE = 'https://app.otterquote.com/help-measurements';
 
       // Eligible = flag on, no insurance estimate (Q2; estimate claims stay free,
       // D-201/D-313), and no measurements on file yet (an upload or an earlier
