@@ -39,6 +39,7 @@ vi.mock('../use-help-measurements-data', async (importOriginal) => ({
   useHelpMeasurementsData: vi.fn(),
 }));
 
+import { mockClientSecret } from '@/test/mock-stripe';
 import { useAuthReady } from '@/hooks/use-auth-ready';
 import { supabase as sbMock } from '@/lib/supabase';
 import { createHoverPaymentIntent } from '@/lib/services';
@@ -146,7 +147,7 @@ describe('flag ON: the charge step mounts the card form and records the order on
   });
 
   it('gh-3862: the charge step reads exactly the decided D-422 wording, with a Terms link and no turnaround or processor name', async () => {
-    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: 'pi_gh3862_secret_abc' });
+    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: mockClientSecret('pi_gh3862', 'abc') });
     const { container } = render(<HelpMeasurementsPage />);
     const step = await screen.findByTestId('charge-step');
     expect(step.querySelector('h3')?.textContent).toBe('Last step: pay for your measurement report');
@@ -165,7 +166,7 @@ describe('flag ON: the charge step mounts the card form and records the order on
   });
 
   it('creates a PaymentIntent for 2263 on the claim, mounts HoverPaymentForm, then records the order after "succeeded"', async () => {
-    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: 'pi_gh3858_1_secret_abc' });
+    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: mockClientSecret('pi_gh3858_1', 'abc') });
     confirmCardPayment.mockResolvedValue({ paymentIntent: { id: 'pi_gh3858_1', status: 'succeeded' } });
     (sbMock.functions.invoke as unknown as Fn).mockResolvedValue({ data: { order_id: 'o1', status: 'awaiting_fulfillment' }, error: null });
 
@@ -193,7 +194,7 @@ describe('flag ON: the charge step mounts the card form and records the order on
   });
 
   it('a declined card never records an order', async () => {
-    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: 'pi_gh3858_2_secret_abc' });
+    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: mockClientSecret('pi_gh3858_2', 'abc') });
     confirmCardPayment.mockResolvedValue({ error: { message: 'Your card was declined.' } });
 
     render(<HelpMeasurementsPage />);
@@ -268,7 +269,7 @@ describe('flag ON: reload resume, path switching, refusals, revisit, order-write
   });
 
   it('2 and 5. while the card form is up the path cards are gone; a charged state with a failed order write shows Retry Order, no confirmation, no way to click away', async () => {
-    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: 'pi_gh3858_3_secret_abc' });
+    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: mockClientSecret('pi_gh3858_3', 'abc') });
     confirmCardPayment.mockResolvedValue({ paymentIntent: { id: 'pi_gh3858_3', status: 'succeeded' } });
     invoke().mockResolvedValue({ data: null, error: { context: { json: async () => ({ error: 'order write failed' }) } } });
 
@@ -325,7 +326,7 @@ describe('flag ON, round 2: recorded state survives path switches; resume keeps 
   });
 
   it('R2-1. pay, record, choose the adjuster path, come back: no enabled start button, the recorded state is still shown', async () => {
-    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: 'pi_r2_1_secret_abc' });
+    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: mockClientSecret('pi_r2_1', 'abc') });
     confirmCardPayment.mockResolvedValue({ paymentIntent: { id: 'pi_r2_1', status: 'succeeded' } });
     invoke().mockResolvedValue({ data: { order_id: 'o1' }, error: null });
 
@@ -388,7 +389,7 @@ describe('flag ON, round 2: recorded state survives path switches; resume keeps 
   });
 
   it('R2-3. the path-card lock and the card form appear in the same commit (never both on screen)', async () => {
-    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: 'pi_r2_3_secret_abc' });
+    (createHoverPaymentIntent as unknown as Fn).mockResolvedValue({ client_secret: mockClientSecret('pi_r2_3', 'abc') });
     const { container } = render(<HelpMeasurementsPage />);
     const both: string[] = [];
     const observer = new MutationObserver(() => {
@@ -411,7 +412,7 @@ describe('flag ON, round 2: recorded state survives path switches; resume keeps 
     await waitFor(() => expect(createHoverPaymentIntent as unknown as Fn).toHaveBeenCalledTimes(1));
     expect(screen.queryAllByText(M.cardSelectButton)).toHaveLength(0);
     expect((screen.getByText(CHARGE.startButton) as HTMLButtonElement).disabled).toBe(true);
-    release({ client_secret: 'pi_r2_4_secret_abc' });
+    release({ client_secret: mockClientSecret('pi_r2_4', 'abc') });
     await screen.findByTestId('hover-payment-form');
   });
 });
