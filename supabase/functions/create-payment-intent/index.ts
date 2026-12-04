@@ -63,6 +63,7 @@ import { AmbiguousChargeOutcomeError, runOffSessionPlatformFeeCharge } from "./o
 import { checkRowsWritten, zeroRowWriteMessage } from "../_shared/zero-row-update-guard.ts";
 import { platformFeeCents } from "../_shared/platform-fee.ts"; // gh-3488 / D-267
 import { measurementChargePaused, measurementPausedResponseBody, MEASUREMENT_PAUSED_STATUS } from "./measurement-pause.ts"; // gh-3911
+import { checkDeductibleCents, DEDUCTIBLE_OUT_OF_RANGE_STATUS } from "./deductible-bound.ts"; // gh-3896
 
 const FUNCTION_NAME = "create-payment-intent";
 const STRIPE_API_BASE = "https://api.stripe.com/v1";
@@ -495,9 +496,11 @@ serve(async (req) => {
         }
         // deductible_amount is stored in dollars (NUMERIC(10,2)); Stripe needs cents.
         amount = Math.round(Number(claimRow.deductible_amount) * 100);
-        if (!Number.isFinite(amount) || amount <= 0) {
-          return new Response(JSON.stringify({ error: "Invalid deductible_amount on claim" }), {
-            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        // gh-3896: refuse a deductible charge at or below 0 or above 2,500,000 cents ($25,000, owner answer #3959 comment 7391579333) before any Stripe call.
+        const deductibleVerdict = checkDeductibleCents(amount);
+        if (!deductibleVerdict.ok) {
+          return new Response(JSON.stringify({ error: deductibleVerdict.error, code: deductibleVerdict.code }), {
+            status: DEDUCTIBLE_OUT_OF_RANGE_STATUS, headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
       }
