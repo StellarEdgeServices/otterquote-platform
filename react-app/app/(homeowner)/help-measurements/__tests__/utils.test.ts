@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { mockClientSecret } from '@/test/mock-stripe';
 import {
   HOVER_AMOUNT_CENTS,
   HOVER_AMOUNT_DOLLARS,
@@ -293,7 +294,7 @@ describe('isHoverPath', () => {
 
 describe('paymentIntentIdFromClientSecret (gh-951 resume pointer)', () => {
   it('extracts the pi_ id from a real Stripe client_secret shape', () => {
-    expect(paymentIntentIdFromClientSecret('pi_3Abc123_secret_XyzToken')).toBe('pi_3Abc123');
+    expect(paymentIntentIdFromClientSecret(mockClientSecret('pi_3Abc123', 'XyzToken'))).toBe('pi_3Abc123');
   });
 
   it('returns null for null/undefined/empty input', () => {
