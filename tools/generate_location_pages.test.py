@@ -166,27 +166,27 @@ class GeneratorTests(unittest.TestCase):
         # Hamilton, Hendricks, Johnson, Boone, Hancock, Madison, Morgan, Shelby, Monroe, Delaware, Tippecanoe and St. Joseph roofing only, and city_content for Carmel, Fishers, Noblesville and Westfield roofing (gh-3601). Those nineteen pages clear the strict gate; every other
         # county/trade page is template text shared with other pages and fails it.
         summary = self.run_gen(["IN"])
-        self.assertEqual(summary["written"], 22)
-        self.assertEqual(len(summary["skipped_thin"]), 92 * 4 - 15)
+        self.assertEqual(summary["written"], 25)
+        self.assertEqual(len(summary["skipped_thin"]), 92 * 4 - 17)
         self.assertEqual(sorted(summary["paths"]),
-                         [("allen-county-in", "roofing"), ("avon-city-in", "roofing"), ("boone-county-in", "roofing"),
+                         [("allen-county-in", "roofing"), ("avon-city-in", "roofing"), ("bartholomew-county-in", "roofing"), ("boone-county-in", "roofing"),
                           ("brownsburg-city-in", "roofing"), ("carmel-city-in", "roofing"), ("delaware-county-in", "roofing"),
                           ("fishers-city-in", "roofing"), ("greenwood-city-in", "roofing"), ("hamilton-county-in", "roofing"), ("hancock-county-in", "roofing"),
                           ("hendricks-county-in", "roofing"), ("johnson-county-in", "roofing"),
                           ("lake-county-in", "roofing"), ("madison-county-in", "roofing"),
                           ("marion-county-in", "roofing"), ("monroe-county-in", "roofing"),
                           ("morgan-county-in", "roofing"), ("noblesville-city-in", "roofing"),
-                          ("shelby-county-in", "roofing"),
+                          ("putnam-county-in", "roofing"), ("shelby-county-in", "roofing"),
                           ("st-joseph-county-in", "roofing"), ("tippecanoe-county-in", "roofing"),
-                          ("westfield-city-in", "roofing")])
+                          ("westfield-city-in", "roofing"), ("zionsville-city-in", "roofing")])
         self.assertLess(summary["median_strict_unique_words"], glp.MIN_WORDS)
         self.assertEqual(sorted(p.name for p in self.out.iterdir()),
-                         ["allen-county-in", "avon-city-in", "boone-county-in", "brownsburg-city-in", "carmel-city-in", "delaware-county-in",
+                         ["allen-county-in", "avon-city-in", "bartholomew-county-in", "boone-county-in", "brownsburg-city-in", "carmel-city-in", "delaware-county-in",
                           "fishers-city-in", "greenwood-city-in", "hamilton-county-in",
                           "hancock-county-in", "hendricks-county-in", "index.html", "johnson-county-in",
                           "lake-county-in", "madison-county-in", "marion-county-in", "monroe-county-in",
-                          "morgan-county-in", "noblesville-city-in", "shelby-county-in", "st-joseph-county-in",
-                          "tippecanoe-county-in", "westfield-city-in"])   # index.html = hub (gh-2893)
+                          "morgan-county-in", "noblesville-city-in", "putnam-county-in", "shelby-county-in", "st-joseph-county-in",
+                          "tippecanoe-county-in", "westfield-city-in", "zionsville-city-in"])   # index.html = hub (gh-2893)
         self.assertNotEqual(self.sitemap.read_text(encoding="utf-8"), SITEMAP_SEED)
 
     def test_every_indiana_template_page_passes_the_lint(self):
@@ -1988,7 +1988,7 @@ class SourcesListTests(unittest.TestCase):
 
     def test_every_committed_county_page_has_a_non_empty_sources_list(self):
         pairs = self.committed_pairs()
-        self.assertEqual(len(pairs), 41)
+        self.assertEqual(len(pairs), 43)
         for state, county, trade, sources, _page in pairs:
             with self.subTest(f"{county}-{state}/{trade}"):
                 self.assertGreaterEqual(len(sources), 3)   # NOAA or Census plus at least one local source
