@@ -225,6 +225,8 @@ const REDIRECT_MAP: Record<string, string> = {
     '/locations/allen-county-in/roofing/',
   '/locations/avon-city-in/roofing/index.html':
     '/locations/avon-city-in/roofing/',
+  '/locations/bartholomew-county-in/roofing/index.html':
+    '/locations/bartholomew-county-in/roofing/',
   '/locations/blount-county-tn/roofing/index.html':
     '/locations/blount-county-tn/roofing/',
   '/locations/boone-county-in/roofing/index.html':
@@ -287,6 +289,8 @@ const REDIRECT_MAP: Record<string, string> = {
     '/locations/morgan-county-in/roofing/',
   '/locations/noblesville-city-in/roofing/index.html':
     '/locations/noblesville-city-in/roofing/',
+  '/locations/putnam-county-in/roofing/index.html':
+    '/locations/putnam-county-in/roofing/',
   '/locations/rutherford-county-tn/roofing/index.html':
     '/locations/rutherford-county-tn/roofing/',
   '/locations/shelby-county-in/roofing/index.html':
@@ -317,6 +321,8 @@ const REDIRECT_MAP: Record<string, string> = {
     '/locations/williamson-county-tn/roofing/',
   '/locations/wilson-county-tn/roofing/index.html':
     '/locations/wilson-county-tn/roofing/',
+  '/locations/zionsville-city-in/roofing/index.html':
+    '/locations/zionsville-city-in/roofing/',
 };
 
 export default async (req: Request, context: any) => {
