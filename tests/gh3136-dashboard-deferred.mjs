@@ -39,9 +39,10 @@ assert.match(ded, /!!claim\.loss_sheet_parsed_at/);
 assert.ok(!/has_estimate/.test(ded), 'has_estimate alone (parser not run) must not trigger the prompt');
 ok('deductible prompt requires insurance + deductible_amount null + loss_sheet_parsed_at set (parser ran)');
 const dsave = fnBody(cur, 'saveDeferredDeductible');
-assert.match(dsave, /\.update\(\{ deductible_amount: n \}\)\.eq\('id', currentClaim\.id\)\.select\('id'\)/);
-assert.match(dsave, /rows\.length === 0/);
-ok('deductible save uses update().eq().select(id) and checks returned rows');
+// gh-3896: the direct claims UPDATE is gone (the column is guarded); the save goes through the owner RPC. Pinned in tests/gh3896-dashboard-deductible-rpc.mjs.
+assert.match(dsave, /rpcSetClaimDeductible\(n\)/);
+assert.ok(!/\.from\('claims'\)/.test(dsave));
+ok('deductible save goes through set_claim_deductible (gh-3896), not a direct claims update');
 assert.match(cur, /Add your deductible &mdash; we couldn&rsquo;t read it from your estimate\./);
 ok('deductible prompt string present');
 
