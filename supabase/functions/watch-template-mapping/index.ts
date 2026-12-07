@@ -46,8 +46,8 @@
  * reminders). Nothing on contractor_templates — this function never changes
  * a template's state; it only tells someone the state has not changed.
  *
- * is_test rows are NOT excluded: the row this watcher exists to catch today
- * belongs to an is_test contractor, and the message marks them "[is_test]".
+ * is_test rows ARE excluded (gh-3898): selectStale drops templates whose
+ * contractor has is_test = true, so test fixtures never alert.
  *
  * Environment variables:
  *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET,
