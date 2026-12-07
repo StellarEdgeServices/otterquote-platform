@@ -8,6 +8,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn() }, f
 
 import { supabase } from '@/lib/supabase';
 import { createHoverPaymentIntent } from '../services';
+import { mockClientSecret } from '@/test/mock-stripe';
 
 const invoke = () => supabase.functions.invoke as unknown as ReturnType<typeof vi.fn>;
 const params = { claim_id: 'c1', amount: 2263 };
@@ -36,7 +37,8 @@ describe('createHoverPaymentIntent refusal codes (gh-3356)', () => {
   });
 
   it('success returns the client secret unchanged', async () => {
-    invoke().mockResolvedValue({ data: { client_secret: 'pi_1_secret_x' }, error: null });
-    expect(await createHoverPaymentIntent(params)).toEqual({ client_secret: 'pi_1_secret_x' });
+    const secret = mockClientSecret('pi_1', 'x');
+    invoke().mockResolvedValue({ data: { client_secret: secret }, error: null });
+    expect(await createHoverPaymentIntent(params)).toEqual({ client_secret: secret });
   });
 });

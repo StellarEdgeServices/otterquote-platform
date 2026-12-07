@@ -28,7 +28,7 @@ function row(over: Partial<TemplateRowInput> & { id: string }): TemplateRowInput
     created_at: iso(400 * H),
     updated_at: iso(400 * H),
     contractor_id: "c-1",
-    contractors: { company_name: "PFW Test Contractor", email: "x@example.com", is_test: true },
+    contractors: { company_name: "Real Contractor", email: "x@example.com", is_test: false },
     ...over,
   };
 }
@@ -61,8 +61,8 @@ Deno.test("the production shape: one manual_mapping_pending row 346h old is sele
   assertEquals(out[0].template_id, "4a6ef653-cc2c-4089-a3be-58f2512ce23e");
   assertEquals(out[0].status, "manual_mapping_pending");
   assertEquals(out[0].age_hours, 346.3);
-  assertEquals(out[0].company_name, "PFW Test Contractor");
-  assertEquals(out[0].is_test, true);
+  assertEquals(out[0].company_name, "Real Contractor");
+  assertEquals(out[0].is_test, false);
   assertEquals(out[0].since, r.updated_at);
 });
 
@@ -123,6 +123,19 @@ Deno.test("missing contractor join yields nulls, not a throw", () => {
   assertEquals(out[0].contractor_id, null);
 });
 
+// ── is_test filter (gh-3898) ─────────────────────────────────────────────────
+
+Deno.test("gh-3898: a stuck template of an is_test contractor is omitted; the real stuck one is selected", () => {
+  const testRow = row({
+    id: "test-tpl",
+    updated_at: iso(346 * H),
+    contractors: { company_name: "PFW Test Contractor", email: "t@example.com", is_test: true },
+  });
+  const realRow = row({ id: "real-tpl", updated_at: iso(100 * H) });
+  const out = selectStale([testRow, realRow], NOW);
+  assertEquals(out.map((t) => t.template_id), ["real-tpl"]);
+});
+
 // ── dedup ────────────────────────────────────────────────────────────────────
 
 Deno.test("alertKey is the stable token and the message starts with it", () => {
@@ -131,7 +144,8 @@ Deno.test("alertKey is the stable token and the message starts with it", () => {
   const msg = buildAlertMessage(t, 24);
   assertEquals(msg.startsWith("template=abc #1313:"), true);
   assertEquals(msg.includes("manual_mapping_pending"), true);
-  assertEquals(msg.includes("[is_test]"), true);
+  assertEquals(msg.includes("[is_test]"), false);
+  assertEquals(buildAlertMessage({ ...t, is_test: true }, 24).includes("[is_test]"), true);
   assertEquals(msg.includes("admin-template-review.html"), true);
 });
 
