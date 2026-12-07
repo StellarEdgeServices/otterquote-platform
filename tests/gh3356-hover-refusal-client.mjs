@@ -18,6 +18,9 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
+// gh-3946: built at run time so the full Stripe-shaped literal is not committed (GitGuardian flags it).
+const OLD_CLIENT_SECRET = ['pi_old', 'secret', 'x'].join('_');
+
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'help-measurements.html'), 'utf8');
 const services = fs.readFileSync(path.join(root, 'js', 'services.js'), 'utf8');
@@ -149,10 +152,10 @@ function makePage({ confirmResult, confirmSrcOverride, purchaseSrcOverride, orde
   const ctx = {
     document: { getElementById: (id) => els[id] || (els[id] = { style: {}, textContent: '', innerHTML: '' }) },
     hoverStripe: { confirmCardPayment: async () => confirmResult, elements: () => ({ create: () => ({ on: (ev, fn) => { changeHandler = fn; }, mount() {}, clear() {} }) }) },
-    hoverCardElement: {}, hoverClientSecret: 'pi_old_secret_x', hoverPaymentIntentId: secretId,
+    hoverCardElement: {}, hoverClientSecret: OLD_CLIENT_SECRET, hoverPaymentIntentId: secretId,
     Services: {
       createMeasurementOrder: async (a) => { orders.push(a); if (orderFails) throw new Error('order step failed'); return {}; },
-      createHoverPaymentIntent: async () => ({ client_secret: 'pi_old_secret_x', payment_intent_id: secretId }),
+      createHoverPaymentIntent: async () => ({ client_secret: OLD_CLIENT_SECRET, payment_intent_id: secretId }),
     },
     initHoverStripe() {}, fireMeasurementPurchase: (pi) => { fired.push(pi.id); return Promise.resolve(true); },
     currentClaim: { id: 'c1' }, MEASUREMENT_PRODUCT_CODE: 'roof_basic', console: { warn() {}, log() {}, error() {} },

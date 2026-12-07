@@ -100,6 +100,11 @@ export function ageHours(row: Pick<TemplateRowInput, "created_at" | "updated_at"
  * Select the rows that have sat in a watched status for at least
  * `thresholdHours`. Oldest first. Rows in any other status, or younger than
  * the threshold, or with an unparseable timestamp, are dropped.
+ *
+ * Rows whose joined contractor has is_test === true are dropped too (gh-3898):
+ * test-fixture templates are never "stuck" in a way anyone must act on, and
+ * alerting on them buried real stuck templates. A row with no contractor join
+ * (is_test null/undefined) is kept — absence of the flag is not "test".
  */
 export function selectStale(
   rows: readonly TemplateRowInput[],
@@ -109,6 +114,7 @@ export function selectStale(
   const out: StaleTemplate[] = [];
   for (const row of rows) {
     if (!isWatchedStatus(row.status)) continue;
+    if (row.contractors?.is_test === true) continue;
     const since = row.updated_at || row.created_at;
     if (Number.isNaN(Date.parse(since))) continue;
     const age = ageHours(row, nowMs);
